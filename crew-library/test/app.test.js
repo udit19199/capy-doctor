@@ -1,0 +1,303 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const {
+  filterEntries,
+  getCategories,
+  buildPrompt,
+  isHttpsUrl,
+  normalizeEntries
+} = require('../app.js');
+
+const catalog = [
+  {
+    id: 'ship-review',
+    name: 'Ship Review',
+    category: 'Shipping',
+    description: 'Review a branch and write an honest ship report.',
+    summary: 'Branch review crew.',
+    files: [
+      { path: 'AGENTS.md', content: '# Ship Review\n\nReview before merge.\n' },
+      { path: 'skills/review/SKILL.md', content: '# Review\n\n```bash\nnpm test\n```\n' }
+    ],
+    tags: ['review', 'git'],
+    source: { label: 'Crew Library example', url: 'https://example.com/review' }
+  },
+  {
+    id: 'bug-triage',
+    name: 'Bug Triage',
+    category: 'Maintenance',
+    description: 'Group incoming bugs by area and severity.',
+    files: [{ path: 'CREW.md', content: 'Triage only.\n' }],
+    tags: ['bugs', 'triage'],
+    source: { label: 'Internal seed', url: 'http://insecure.example.com/triage' }
+  },
+  {
+    id: 'docs-writer',
+    name: 'Docs Writer',
+    category: 'Writing',
+    description: 'Draft and polish documentation pages.',
+    files: [{ path: 'AGENTS.md', content: '# Docs\n' }],
+    tags: ['docs']
+  }
+];
+
+test('filters by tokens across names, descriptions, tags, and file paths', () => {
+  assert.deepEqual(filterEntries(catalog, { query: 'review' }).map((e) => e.id), ['ship-review']);
+  assert.deepEqual(filterEntries(catalog, { query: 'triage bugs' }).map((e) => e.id), ['bug-triage']);
+  assert.deepEqual(filterEntries(catalog, { query: 'CREW.md' }).map((e) => e.id).sort(), ['bug-triage']);
+  assert.deepEqual(filterEntries(catalog, { query: 'does-not-exist' }), []);
+});
+
+test('multi-token search requires every token and ignores case and whitespace', () => {
+  assert.deepEqual(filterEntries(catalog, { query: '  DOCS   writer ' }).map((e) => e.id), ['docs-writer']);
+  assert.deepEqual(filterEntries(catalog, { query: 'docs triage' }), []);
+});
+
+test('filters by category and treats all as no filter', () => {
+  assert.deepEqual(filterEntries(catalog, { category: 'Maintenance' }).map((e) => e.id), ['bug-triage']);
+  assert.equal(filterEntries(catalog, { category: 'all' }).length, 3);
+  assert.equal(filterEntries(catalog, { category: '' }).length, 3);
+  assert.equal(filterEntries(catalog, { category: 'Nope' }).length, 0);
+});
+
+test('search and category combine', () => {
+  assert.deepEqual(filterEntries(catalog, { query: 'review', category: 'Shipping' }).map((e) => e.id), ['ship-review']);
+  assert.deepEqual(filterEntries(catalog, { query: 'review', category: 'Writing' }), []);
+});
+
+test('categories are unique and sorted', () => {
+  assert.deepEqual(getCategories(catalog), ['Maintenance', 'Shipping', 'Writing']);
+  assert.deepEqual(getCategories([]), []);
+});
+
+test('normalizeEntries keeps valid entries, fills defaults, and drops duplicates', () => {
+  const list = normalizeEntries([
+    { id: 'a', name: 'A', files: [{ path: 'AGENTS.md', content: 'x' }, { path: '' }] },
+    { id: 'a', name: 'Duplicate A' },
+    { name: 'No Id' },
+    { id: 'b', name: '   ' },
+    null
+  ]);
+  assert.deepEqual(list.map((e) => e.id), ['a', 'template-2']);
+  assert.equal(list[0].category, 'Uncategorized');
+  assert.equal(list[0].files.length, 1);
+});
+
+test('prompt includes every file of every selected template and the target project', () => {
+  const prompt = buildPrompt(catalog.slice(0, 2), { project: 'capy-doctor' });
+  assert.match(prompt, /Target project: capy-doctor/);
+  for (const entry of catalog.slice(0, 2)) {
+    assert.match(prompt, new RegExp('### ' + entry.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    for (const file of entry.files) {
+      assert.ok(prompt.includes('#### ' + file.path), 'missing path ' + file.path);
+      assert.ok(prompt.includes(file.content.trim()), 'missing content for ' + file.path);
+    }
+  }
+  assert.match(prompt, /Create only the Captains listed/);
+  assert.match(prompt, /ask before overwriting it/);
+  assert.match(prompt, /Do not launch jobs, automations, integrations/);
+});
+
+test('prompt defaults to no project without assuming a project picker exists', () => {
+  const prompt = buildPrompt([catalog[2]]);
+  assert.match(prompt, /Target project: none \(no project\)/);
+  assert.match(prompt, /new thread that has no project/);
+  assert.match(prompt, /choose "No project" if your composer offers it/);
+  assert.match(prompt, /A new thread started inside a project still inherits that project/);
+  assert.match(prompt, /Before creating anything, confirm the target project selection/);
+  assert.match(prompt, /stop and ask me; do not assume that project/);
+  assert.match(prompt, /choose the intended project or stop; do not silently fall back/);
+  assert.ok(!prompt.includes('No project selected'));
+  assert.ok(!prompt.includes('current project'));
+  assert.ok(!prompt.includes('inherits its own project'));
+
+  const blank = buildPrompt([catalog[2]], { project: '   ' });
+  assert.match(blank, /choose the intended project or stop/);
+});
+
+test('explicit project targets that project thread and keeps the value verbatim', () => {
+  const prompt = buildPrompt([catalog[0]], { project: '  capy-doctor  ' });
+  assert.match(prompt, /Target project: capy-doctor/);
+  assert.match(prompt, /Open a thread inside the "capy-doctor" project/);
+  assert.match(prompt, /confirm the thread's project is "capy-doctor"/);
+  assert.match(prompt, /stop and ask me; do not create anything in another project/);
+  assert.ok(!prompt.includes('No project'));
+});
+
+test('prompt is framed as a plan and ends with separate creation and readback verification', () => {
+  const prompt = buildPrompt([catalog[0]]);
+  assert.match(prompt, /This prompt is a plan, not an installation/);
+  assert.match(prompt, /## Final verification/);
+  assert.match(prompt, /confirm creation and readback separately/);
+  assert.match(prompt, /Capy reports the Captain with the intended name and purpose/);
+  assert.match(prompt, /Captain itself reports every listed file present in its Drive root/);
+  assert.match(prompt, /one each, no extra, no renamed/);
+  assert.match(prompt, /missing, extra, renamed, or failed writes/);
+});
+
+test('prompt guards provisioning with normal creation, duplicate lookup, and no API', () => {
+  const prompt = buildPrompt([catalog[0]], {});
+  assert.match(prompt, /normal Captain creation flow/);
+  assert.match(prompt, /Do not call the public Capy API, use an API key, or script provisioning/);
+  assert.match(prompt, /read-only Captain lookup in the intended project when available/);
+  assert.match(prompt, /do not proceed for that name; stop and tell me/);
+  assert.match(prompt, /Never overwrite an existing Captain, its purpose, or its files/);
+  assert.match(prompt, /confirm separately: \(1\) Capy reports the Captain/);
+  assert.match(prompt, /\(2\) the Captain's readback shows every listed file/);
+  assert.match(prompt, /Do not call it installed from creation alone or from the brief alone/);
+  assert.match(prompt, /Do not launch jobs, automations, integrations/);
+});
+
+test('template ids are identifiers only and never imply Drive paths', () => {
+  const prompt = buildPrompt(catalog, {});
+  for (const entry of catalog) {
+    assert.match(prompt, new RegExp('template id "' + entry.id + '" \\(identifier only\\)'));
+    assert.ok(prompt.includes('- Template id: ' + entry.id + ' (identifier only; not a Drive path or folder name)'));
+    assert.ok(!prompt.includes('Drive folder: ' + entry.id));
+  }
+  assert.ok(!prompt.includes('Drive folder: '));
+  assert.ok(!prompt.includes('Drive folder "'));
+  assert.match(prompt, /never create a Drive folder named after an id/);
+});
+
+test('prompt lists every chosen id and every chosen file exactly once', () => {
+  const prompt = buildPrompt(catalog, {});
+  for (const entry of catalog) {
+    for (const file of entry.files) {
+      assert.ok(prompt.includes('#### ' + file.path), 'missing ' + file.path);
+    }
+  }
+  assert.equal(prompt.split('### Ship Review').length - 1, 1);
+  assert.equal(prompt.split('### Bug Triage').length - 1, 1);
+});
+
+function briefFor(prompt, name) {
+  const start = prompt.indexOf('===== BEGIN CREW LIBRARY BRIEF: ' + name + ' =====');
+  const end = prompt.indexOf('===== END CREW LIBRARY BRIEF: ' + name + ' =====');
+  assert.ok(start !== -1 && end > start, 'missing brief for ' + name);
+  return prompt.slice(start, end);
+}
+
+test('each purpose brief is self-contained and holds only its own files', () => {
+  const prompt = buildPrompt(catalog, {});
+  const ship = briefFor(prompt, 'Ship Review');
+  const triage = briefFor(prompt, 'Bug Triage');
+  assert.ok(ship.includes('#### AGENTS.md'));
+  assert.ok(ship.includes('#### skills/review/SKILL.md'));
+  assert.ok(ship.includes('Review before merge.'));
+  assert.ok(!ship.includes('Triage only.'));
+  assert.ok(!triage.includes('Review before merge.'));
+  assert.ok(triage.includes('#### CREW.md'));
+  assert.ok(triage.includes('Triage only.'));
+});
+
+test('purpose brief writes and reads only in the Captain Drive root and stays idle', () => {
+  const prompt = buildPrompt([catalog[0]], {});
+  const brief = briefFor(prompt, 'Ship Review');
+  assert.match(brief, /Write the files below into your own Captain Drive root/);
+  assert.match(brief, /top level of your Captain Drive/);
+  assert.match(brief, /Do not write into any repository, project folder, or a subfolder named "ship-review"/);
+  assert.match(brief, /use your Captain Drive root only/);
+  assert.match(brief, /Read each file back from your Captain Drive root and confirm the content matches exactly/);
+  assert.match(brief, /Report the exact paths you wrote and read/);
+  assert.match(brief, /Then stay idle: do not launch jobs, automations, integrations, or scheduled runs/);
+  assert.ok(!brief.includes('===== END') || brief.indexOf('===== END') === -1);
+});
+
+test('brief without files still tells the Captain to stay idle', () => {
+  const prompt = buildPrompt([{ id: 'empty', name: 'Empty', category: 'Test', description: 'No files.', files: [] }]);
+  const brief = briefFor(prompt, 'Empty');
+  assert.match(brief, /No files are included with this template/);
+  assert.match(brief, /3\. Then stay idle/);
+  assert.match(brief, /_No files are included with this template._/);
+});
+
+test('path traversal, backslashes, and absolute paths are removed before prompt and UI', () => {
+  const hostile = normalizeEntries([
+    {
+      id: 'safe-id',
+      name: 'Hostile Paths',
+      category: 'Test',
+      files: [
+        { path: '../escape.md', content: 'BAD1' },
+        { path: 'skills/../../escape.md', content: 'BAD2' },
+        { path: '..\\escape.md', content: 'BAD3' },
+        { path: 'skills\\escape.md', content: 'BAD4' },
+        { path: '/etc/passwd', content: 'BAD5' },
+        { path: 'C:\\Windows\\x', content: 'BAD6' },
+        { path: 'skills//double.md', content: 'BAD7' },
+        { path: './AGENTS.md', content: 'GOOD' },
+        { path: 'skills/review/SKILL.md', content: 'ALSO GOOD' }
+      ]
+    }
+  ]);
+  assert.deepEqual(hostile[0].files.map((f) => f.path), ['AGENTS.md', 'skills/review/SKILL.md']);
+  const prompt = buildPrompt(hostile);
+  assert.ok(!prompt.includes('BAD'));
+  assert.ok(!prompt.includes('../escape'));
+  assert.ok(!prompt.includes('..\\escape'));
+  assert.ok(!prompt.includes('#####'));
+  assert.ok(!prompt.includes('\\'));
+  assert.ok(prompt.includes('#### AGENTS.md'));
+  assert.ok(prompt.includes('#### skills/review/SKILL.md'));
+});
+
+test('hostile template ids cannot become escaping Drive folders', () => {
+  const list = normalizeEntries([
+    { id: '../../outside', name: 'Escape' },
+    { id: 'C:\\temp', name: 'Drive' },
+    { id: 'ok-id', name: 'Fine' }
+  ]);
+  assert.deepEqual(list.map((e) => e.id), ['template-0', 'template-1', 'ok-id']);
+  const prompt = buildPrompt(list);
+  assert.ok(prompt.includes('Template id: template-0'));
+  assert.ok(!prompt.includes('../../outside'));
+});
+
+test('prompt forbids implicit API lookups', () => {
+  const prompt = buildPrompt([catalog[0]]);
+  assert.match(prompt, /Do not call the Capy API/);
+});
+
+test('prompt omits unsafe source URLs but keeps the credit label', () => {
+  const prompt = buildPrompt([catalog[1]]);
+  assert.ok(!prompt.includes('http://insecure.example.com'));
+  assert.match(prompt, /Source: Internal seed/);
+  const safe = buildPrompt([catalog[0]]);
+  assert.match(safe, /<https:\/\/example\.com\/review>/);
+});
+
+test('prompt lengthens code fences when template content contains backticks', () => {
+  const prompt = buildPrompt([catalog[0]]);
+  assert.ok(prompt.includes('````\n# Review\n\n```bash\nnpm test\n```\n````'));
+  assert.ok(!prompt.includes('\n```\n# Review'));
+});
+
+test('prompt with no selection is empty', () => {
+  assert.equal(buildPrompt([]), '');
+  assert.equal(buildPrompt(undefined), '');
+  assert.equal(buildPrompt([{ name: '' }]), '');
+});
+
+test('https URLs are validated and javascript URLs are rejected', () => {
+  assert.equal(isHttpsUrl('https://example.com/a'), true);
+  assert.equal(isHttpsUrl('http://example.com'), false);
+  assert.equal(isHttpsUrl('javascript:alert(1)'), false);
+  assert.equal(isHttpsUrl('  '), false);
+  assert.equal(isHttpsUrl(null), false);
+});
+
+test('sources with javascript URLs never reach the prompt', () => {
+  const prompt = buildPrompt([
+    {
+      id: 'bad',
+      name: 'Bad Source',
+      category: 'Test',
+      files: [{ path: 'AGENTS.md', content: 'x' }],
+      source: { label: 'Bad', url: 'javascript:alert(1)' }
+    }
+  ]);
+  assert.ok(!prompt.includes('javascript:'));
+});
