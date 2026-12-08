@@ -283,25 +283,219 @@
     return initials || 'CL';
   }
 
-  function groupFiles(files) {
-    var groups = [
-      { label: 'AGENTS.md', files: [] },
-      { label: 'CREW.md', files: [] },
-      { label: 'Skills', files: [] },
-      { label: 'Other files', files: [] }
-    ];
-    files.forEach(function (file) {
-      var path = file.path.replace(/^\.\//, '');
-      var base = path.split('/').pop().toLowerCase();
-      if (base === 'agents.md') groups[0].files.push(file);
-      else if (base === 'crew.md') groups[1].files.push(file);
-      else if (path.toLowerCase().indexOf('skills/') === 0) groups[2].files.push(file);
-      else groups[3].files.push(file);
-    });
-    return groups.filter(function (group) {
-      return group.files.length > 0;
-    });
+  function compareNames(a, b) {
+    var x = a.toLowerCase();
+    var y = b.toLowerCase();
+    if (x < y) return -1;
+    if (x > y) return 1;
+    return 0;
   }
+
+  function buildFileTree(files) {
+    var nodes = Object.create(null);
+    var roots = [];
+    function add(node) {
+      nodes[node.key] = node;
+      if (node.parent) nodes[node.parent].children.push(node.key);
+      else roots.push(node.key);
+    }
+    (Array.isArray(files) ? files : []).forEach(function (file) {
+      var path = normalizeTemplatePath(file && file.path);
+      if (!path || nodes[path]) return;
+      var segments = path.split('/');
+      var parent = null;
+      for (var i = 0; i < segments.length - 1; i += 1) {
+        var dirKey = segments.slice(0, i + 1).join('/') + '/';
+        if (!nodes[dirKey]) {
+          add({ key: dirKey, name: segments[i], type: 'dir', parent: parent, depth: i + 1, children: [], path: dirKey.slice(0, -1) });
+        }
+        parent = dirKey;
+      }
+      add({
+        key: path,
+        name: segments[segments.length - 1],
+        type: 'file',
+        parent: parent,
+        depth: segments.length,
+        children: [],
+        path: path,
+        content: typeof file.content === 'string' ? file.content : ''
+      });
+    });
+    function order(keys) {
+      return keys.sort(function (a, b) {
+        var na = nodes[a];
+        var nb = nodes[b];
+        if (na.type !== nb.type) return na.type === 'dir' ? -1 : 1;
+        return compareNames(na.name, nb.name);
+      });
+    }
+    order(roots);
+    Object.keys(nodes).forEach(function (key) {
+      order(nodes[key].children);
+    });
+    return { nodes: nodes, roots: roots };
+  }
+
+  function visibleTreeKeys(tree, expanded) {
+    var out = [];
+    var open = expanded || { has: function () { return true; } };
+    function walk(keys) {
+      keys.forEach(function (key) {
+        out.push(key);
+        var node = tree.nodes[key];
+        if (node.type === 'dir' && open.has(key)) walk(node.children);
+      });
+    }
+    walk(tree.roots);
+    return out;
+  }
+
+  function fileKind(path) {
+    var base = asString(path).split('/').pop().toLowerCase();
+    var dot = base.lastIndexOf('.');
+    var ext = dot === -1 ? '' : base.slice(dot + 1);
+    if (ext === 'md' || ext === 'markdown') return 'md';
+    if (ext === 'js' || ext === 'mjs' || ext === 'cjs') return 'js';
+    if (ext === 'ts' || ext === 'tsx') return 'ts';
+    if (ext === 'sh' || ext === 'bash' || ext === 'zsh') return 'sh';
+    if (ext === 'json') return 'json';
+    return 'file';
+  }
+
+  function byteLength(text) {
+    var value = asString(text);
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(value).length;
+    return unescape(encodeURIComponent(value)).length;
+  }
+
+  function formatBytes(bytes) {
+    var n = Math.max(0, Number(bytes) || 0);
+    if (n < 1024) return n + ' B';
+    if (n < 1024 * 1024) return (n / 1024).toFixed(1).replace(/\.0$/, '') + ' KB';
+    return (n / (1024 * 1024)).toFixed(1).replace(/\.0$/, '') + ' MB';
+  }
+
+  function parseInline(text) {
+    var source = asString(text);
+    var out = [];
+    var pattern = /(\x60+)([^\x60]|[^\x60][\s\S]*?[^\x60])\1(?!\x60)|\*\*([^*]+)\*\*|\[([^\]]+)\]\(([^)\s]+)\)/g;
+    var last = 0;
+    var match;
+    while ((match = pattern.exec(source))) {
+      if (match.index > last) out.push({ type: 'text', text: source.slice(last, match.index) });
+      if (match[1]) out.push({ type: 'code', text: match[2] });
+      else if (match[3]) out.push({ type: 'strong', text: match[3] });
+      else if (isHttpsUrl(match[5])) out.push({ type: 'link', text: match[4], href: match[5].trim() });
+      else out.push({ type: 'text', text: match[4] });
+      last = pattern.lastIndex;
+    }
+    if (last < source.length) out.push({ type: 'text', text: source.slice(last) });
+    return out;
+  }
+
+  function parseMarkdown(text) {
+    var lines = asString(text).replace(/\r\n?/g, '\n').split('\n');
+    var blocks = [];
+    var paragraph = [];
+    var list = null;
+    var i = 0;
+
+    function flushParagraph() {
+      if (paragraph.length) blocks.push({ type: 'p', text: paragraph.join(' ') });
+      paragraph = [];
+    }
+    function flushList() {
+      if (list) blocks.push(list);
+      list = null;
+    }
+    function flush() {
+      flushParagraph();
+      flushList();
+    }
+
+    if (lines[0] === '---') {
+      var end = lines.indexOf('---', 1);
+      if (end > 0) {
+        var props = [];
+        for (var p = 1; p < end; p += 1) {
+          var kv = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(lines[p]);
+          if (kv) props.push({ key: kv[1], value: kv[2] });
+        }
+        blocks.push({ type: 'props', items: props });
+        i = end + 1;
+      }
+    }
+
+    for (; i < lines.length; i += 1) {
+      var line = lines[i];
+      var fence = /^\s*(\x60{3,}|~{3,})(.*)$/.exec(line);
+      if (fence) {
+        flush();
+        var marker = fence[1];
+        var body = [];
+        i += 1;
+        while (i < lines.length) {
+          var close = /^\s*(\x60{3,}|~{3,})\s*$/.exec(lines[i]);
+          if (close && close[1].charAt(0) === marker.charAt(0) && close[1].length >= marker.length) break;
+          body.push(lines[i]);
+          i += 1;
+        }
+        blocks.push({ type: 'code', text: body.join('\n'), lang: fence[2].trim() });
+        continue;
+      }
+      if (!line.trim()) {
+        flush();
+        continue;
+      }
+      var heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+      if (heading) {
+        flush();
+        blocks.push({ type: 'h', level: heading[1].length, text: heading[2] });
+        continue;
+      }
+      if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) {
+        flush();
+        blocks.push({ type: 'hr' });
+        continue;
+      }
+      var bullet = /^\s*[-*+]\s+(.*)$/.exec(line);
+      var number = /^\s*(\d+)[.)]\s+(.*)$/.exec(line);
+      if (bullet || number) {
+        flushParagraph();
+        var kind = bullet ? 'ul' : 'ol';
+        if (!list || list.type !== kind) {
+          flushList();
+          list = { type: kind, items: [], start: number ? parseInt(number[1], 10) : 1 };
+        }
+        list.items.push(bullet ? bullet[1] : number[2]);
+        continue;
+      }
+      if (list && /^\s{2,}\S/.test(line)) {
+        list.items[list.items.length - 1] += ' ' + line.trim();
+        continue;
+      }
+      var quote = /^>\s?(.*)$/.exec(line);
+      if (quote) {
+        flush();
+        blocks.push({ type: 'quote', text: quote[1] });
+        continue;
+      }
+      flushList();
+      paragraph.push(line.trim());
+    }
+    flush();
+    return blocks;
+  }
+
+  var ICONS = {
+    check: '<path d="M4 8.25 6.75 11 12 5"/>',
+    chevron: '<path d="M6 4l4 4-4 4"/>',
+    chevronDown: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
+    folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
+    file: '<path d="M4.5 2.5h4.5l3 3v8h-7.5z"/><path d="M9 2.5v3h3"/>',
+    link: '<path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.5.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.5-.5"/>'
+  };
 
   function init() {
     var doc = global.document;
@@ -313,12 +507,18 @@
     var catalogEl = byId('catalog');
     if (!catalogEl) return;
 
+    var appEl = doc.querySelector('.app');
     var searchEl = byId('search');
     var categoryEl = byId('category');
+    var categoryNavEl = byId('category-nav');
+    var allNavEl = doc.querySelector('.sidebar [data-category="all"]');
     var emptyEl = byId('empty');
     var resultCountEl = byId('result-count');
     var clearFiltersEl = byId('clear-filters');
+    var bulkBarEl = byId('bulk-bar');
     var selectionCountEl = byId('selection-count');
+    var selectVisibleEl = byId('select-visible');
+    var copySelectedEl = byId('copy-selected');
     var clearSelectionEl = byId('clear-selection');
     var openInstallEl = byId('open-install');
     var installDialog = byId('install-dialog');
@@ -326,33 +526,108 @@
     var copyPromptEl = byId('copy-prompt');
     var closeInstallEl = byId('close-install');
     var projectEl = byId('project');
-    var detailDialog = byId('detail-dialog');
-    var detailContentEl = byId('detail-content');
-    var closeDetailEl = byId('close-detail');
+    var treeEl = byId('file-tree');
+    var previewEl = byId('preview');
+    var filePathEl = byId('file-path');
+    var fileSizeEl = byId('file-size');
+    var modeEl = byId('preview-mode');
+    var copyFileEl = byId('copy-file');
+    var backEl = byId('back-to-list');
     var statusEl = byId('status');
+    var toastEl = byId('toast');
+    var tabs = Array.prototype.slice.call(doc.querySelectorAll('.page-head [role="tab"]'));
 
     var entries = normalizeEntries(global.CREW_LIBRARY_CATALOG);
     var entryById = Object.create(null);
     entries.forEach(function (entry) {
       entryById[entry.id] = entry;
     });
+    var categories = getCategories(entries);
 
     var state = {
       visible: entries.slice(),
-      selection: new Set()
+      order: [],
+      selection: new Set(),
+      anchor: null,
+      activeId: entries.length ? entries[0].id : null,
+      category: ALL_CATEGORIES,
+      collapsed: new Set(),
+      fileKey: '',
+      treeFocus: '',
+      collapsedDirs: new Set(),
+      mode: 'preview'
     };
-
+    var tree = null;
     var statusTimer = null;
+    var toastTimer = null;
     var copyTimer = null;
-    var copyPromptLabel = copyPromptEl ? copyPromptEl.textContent || 'Copy prompt' : 'Copy prompt';
+    var typeBuffer = '';
+    var typeTimer = null;
+    var narrowQuery = global.matchMedia ? global.matchMedia('(max-width: 899px)') : null;
+
+    function svg(paths, className) {
+      var node = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      node.setAttribute('viewBox', '0 0 16 16');
+      node.setAttribute('width', '16');
+      node.setAttribute('height', '16');
+      node.setAttribute('fill', 'none');
+      node.setAttribute('stroke', 'currentColor');
+      node.setAttribute('stroke-width', '1.5');
+      node.setAttribute('stroke-linecap', 'round');
+      node.setAttribute('stroke-linejoin', 'round');
+      node.setAttribute('aria-hidden', 'true');
+      if (className) node.setAttribute('class', className);
+      node.innerHTML = paths;
+      return node;
+    }
+
+    function fileIcon(path) {
+      var kind = fileKind(path);
+      var badge = el('span', 'ficon ficon-' + kind);
+      badge.setAttribute('aria-hidden', 'true');
+      if (kind === 'md') {
+        badge.append(svg('<path d="M1.75 11.5v-7l2.75 3.25 2.75-3.25v7"/><path d="M11.75 4.5v7M9.5 9.25l2.25 2.25 2.25-2.25"/>'));
+      } else if (kind === 'js' || kind === 'ts') {
+        badge.textContent = kind.toUpperCase();
+      } else if (kind === 'sh') {
+        badge.textContent = '$_';
+      } else if (kind === 'json') {
+        badge.textContent = '{}';
+      } else {
+        badge.append(svg(ICONS.file));
+      }
+      return badge;
+    }
+
+    function isNarrow() {
+      return !!(narrowQuery && narrowQuery.matches);
+    }
 
     function setStatus(message) {
-      if (!statusEl) return;
-      statusEl.textContent = '';
-      if (statusTimer) global.clearTimeout(statusTimer);
-      statusTimer = global.setTimeout(function () {
-        statusEl.textContent = message;
-      }, 30);
+      if (statusEl) {
+        statusEl.textContent = '';
+        if (statusTimer) global.clearTimeout(statusTimer);
+        statusTimer = global.setTimeout(function () {
+          statusEl.textContent = message;
+        }, 30);
+      }
+    }
+
+    function toast(title, body) {
+      setStatus(body ? title + '. ' + body : title);
+      if (!toastEl) return;
+      toastEl.replaceChildren();
+      var icon = svg(ICONS.check);
+      var text = el('div', 'toast-body');
+      text.append(el('strong', null, title));
+      if (body) text.append(el('span', null, body));
+      toastEl.append(icon, text);
+      toastEl.hidden = false;
+      toastEl.classList.remove('leaving');
+      if (toastTimer) global.clearTimeout(toastTimer);
+      toastTimer = global.setTimeout(function () {
+        toastEl.hidden = true;
+      }, 3200);
     }
 
     function selectedEntries() {
@@ -361,234 +636,834 @@
       });
     }
 
+    function plural(n, word) {
+      return n + ' ' + word + (n === 1 ? '' : 's');
+    }
+
+    function updateHash() {
+      if (!global.history || typeof global.history.replaceState !== 'function') return;
+      var hash = state.activeId ? '#' + state.activeId + (state.fileKey ? '/' + state.fileKey : '') : '';
+      try {
+        global.history.replaceState(null, '', hash || global.location.pathname + global.location.search);
+      } catch (error) {
+        /* file:// and sandboxed frames can refuse replaceState */
+      }
+    }
+
+    function readHash() {
+      var raw = '';
+      try {
+        raw = decodeURIComponent(asString(global.location && global.location.hash).replace(/^#/, ''));
+      } catch (error) {
+        return;
+      }
+      if (!raw) return;
+      var slash = raw.indexOf('/');
+      var id = slash === -1 ? raw : raw.slice(0, slash);
+      var path = slash === -1 ? '' : normalizeTemplatePath(raw.slice(slash + 1));
+      if (!entryById[id]) return;
+      state.activeId = id;
+      state.fileKey = path && entryById[id].files.some(function (f) { return f.path === path; }) ? path : '';
+    }
+
+    /* ---------- categories ---------- */
+
+    function countFor(category) {
+      if (category === ALL_CATEGORIES) return entries.length;
+      return entries.filter(function (entry) {
+        return entry.category === category;
+      }).length;
+    }
+
+    function renderCategories() {
+      if (categoryNavEl) {
+        var fragment = doc.createDocumentFragment();
+        categories.forEach(function (category) {
+          var button = el('button', 'nav-item');
+          button.type = 'button';
+          button.setAttribute('data-category', category);
+          button.append(el('span', 'cat-dot', ''), el('span', 'label', category), el('span', 'count tnum', String(countFor(category))));
+          button.firstChild.setAttribute('aria-hidden', 'true');
+          fragment.append(button);
+        });
+        categoryNavEl.replaceChildren(fragment);
+      }
+      var allCount = doc.querySelector('[data-count="all"]');
+      if (allCount) allCount.textContent = String(entries.length);
+      if (categoryEl) {
+        categoryEl.replaceChildren();
+        var allOption = el('option', null, 'All categories');
+        allOption.value = ALL_CATEGORIES;
+        categoryEl.append(allOption);
+        categories.forEach(function (category) {
+          var option = el('option', null, category);
+          option.value = category;
+          categoryEl.append(option);
+        });
+      }
+      syncCategoryControls();
+    }
+
+    function syncCategoryControls() {
+      doc.querySelectorAll('.sidebar [data-category]').forEach(function (button) {
+        button.setAttribute('aria-pressed', button.getAttribute('data-category') === state.category ? 'true' : 'false');
+      });
+      if (categoryEl) categoryEl.value = state.category;
+    }
+
+    function setCategory(category) {
+      state.category = categories.indexOf(category) === -1 ? ALL_CATEGORIES : category;
+      syncCategoryControls();
+      applyFilters();
+    }
+
+    /* ---------- list ---------- */
+
     function describeCount(visible, total) {
-      if (!total) return 'No templates available';
-      return 'Showing ' + visible + ' of ' + total + ' template' + (total === 1 ? '' : 's');
+      if (!total) return 'No templates';
+      if (visible === total) return plural(total, 'Captain');
+      return visible + ' of ' + total;
+    }
+
+    function rowFor(id) {
+      return catalogEl.querySelector('[role="option"][data-id="' + id + '"]');
+    }
+
+    function buildRow(entry) {
+      var row = el('div', 'row');
+      row.setAttribute('role', 'option');
+      row.id = 'captain-' + entry.id;
+      row.setAttribute('data-id', entry.id);
+      row.setAttribute('aria-label', entry.name + ', ' + entry.category + ', ' + plural(entry.files.length, 'file'));
+
+      var check = el('span', 'check');
+      check.setAttribute('data-role', 'check');
+      check.setAttribute('aria-hidden', 'true');
+      check.title = 'Select';
+      check.append(svg(ICONS.check));
+
+      var avatar = el('span', 'avatar', initialsFor(entry.name));
+      avatar.setAttribute('aria-hidden', 'true');
+
+      var main = el('span', 'row-main');
+      main.append(el('span', 'row-title', entry.name));
+      main.append(el('span', 'row-sub', entry.summary || entry.description || 'No description provided'));
+
+      var meta = el('span', 'row-meta tnum', String(entry.files.length));
+      meta.setAttribute('aria-hidden', 'true');
+
+      row.append(check, avatar, main, meta);
+      return row;
+    }
+
+    function renderList() {
+      var fragment = doc.createDocumentFragment();
+      var groups = Object.create(null);
+      state.visible.forEach(function (entry) {
+        (groups[entry.category] = groups[entry.category] || []).push(entry);
+      });
+      state.order = [];
+      categories.forEach(function (category, index) {
+        var list = groups[category];
+        if (!list) return;
+        var group = el('div', 'group');
+        group.setAttribute('role', 'group');
+        var bandId = 'band-' + index;
+        group.setAttribute('aria-labelledby', bandId);
+        var collapsed = state.collapsed.has(category);
+        var band = el('button', 'band');
+        band.type = 'button';
+        band.id = bandId;
+        band.tabIndex = -1;
+        band.setAttribute('data-band', category);
+        band.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        band.append(svg(ICONS.chevronDown, 'band-chevron'), el('span', 'band-label', category), el('span', 'band-count tnum', String(list.length)));
+        group.append(band);
+        if (!collapsed) {
+          list.forEach(function (entry) {
+            group.append(buildRow(entry));
+            state.order.push(entry.id);
+          });
+        }
+        fragment.append(group);
+      });
+      catalogEl.replaceChildren(fragment);
+      if (emptyEl) emptyEl.hidden = state.visible.length !== 0;
+      if (resultCountEl) resultCountEl.textContent = describeCount(state.visible.length, entries.length);
+      syncRows();
+    }
+
+    function syncRows() {
+      var focusable = state.order.indexOf(state.activeId) !== -1 ? state.activeId : state.order[0];
+      catalogEl.querySelectorAll('[role="option"]').forEach(function (row) {
+        var id = row.getAttribute('data-id');
+        var selected = state.selection.has(id);
+        row.setAttribute('aria-selected', selected ? 'true' : 'false');
+        row.classList.toggle('active', id === state.activeId);
+        if (id === state.activeId) row.setAttribute('aria-current', 'true');
+        else row.removeAttribute('aria-current');
+        row.tabIndex = id === focusable ? 0 : -1;
+      });
+      updateSelectionSummary();
     }
 
     function updateSelectionSummary() {
       var count = state.selection.size;
-      if (selectionCountEl) {
-        selectionCountEl.textContent = count === 0
-          ? 'No templates selected'
-          : count + ' template' + (count === 1 ? '' : 's') + ' selected';
+      if (selectionCountEl) selectionCountEl.textContent = count ? count + ' selected' : 'No Captains selected';
+      if (bulkBarEl) {
+        var wasHidden = bulkBarEl.hidden;
+        bulkBarEl.hidden = count === 0;
+        if (wasHidden && count) bulkBarEl.classList.add('entering');
       }
+      doc.body.classList.toggle('has-selection', count > 0);
       if (clearSelectionEl) clearSelectionEl.disabled = count === 0;
-      if (openInstallEl) {
-        openInstallEl.disabled = count === 0;
-        openInstallEl.setAttribute('aria-disabled', count === 0 ? 'true' : 'false');
+      if (openInstallEl) openInstallEl.disabled = count === 0;
+      if (copySelectedEl) copySelectedEl.disabled = count === 0;
+      if (selectVisibleEl) {
+        var allShown = state.order.length > 0 && state.order.every(function (id) { return state.selection.has(id); });
+        selectVisibleEl.disabled = allShown;
       }
-    }
-
-    function buildCard(entry) {
-      var selected = state.selection.has(entry.id);
-      var card = el('article', 'catalog-item');
-      card.setAttribute('data-crew-id', entry.id);
-      if (selected) card.classList.add('selected');
-
-      var checkbox = doc.createElement('input');
-      checkbox.type = 'checkbox';
-      checkbox.className = 'catalog-checkbox';
-      checkbox.checked = selected;
-      checkbox.setAttribute('data-crew-id', entry.id);
-      checkbox.setAttribute('aria-label', 'Select ' + entry.name);
-
-      var icon = el('div', 'catalog-icon', initialsFor(entry.name));
-      icon.setAttribute('aria-hidden', 'true');
-
-      var copy = el('div', 'catalog-copy');
-      var identity = el('div', 'catalog-identity');
-      identity.append(el('h3', 'catalog-name', entry.name));
-
-      var description = el('p', 'catalog-description', entry.summary || entry.description || 'No description provided.');
-
-      var tags = el('ul', 'catalog-tags');
-      tags.setAttribute('aria-label', 'Tags');
-      tags.append(el('li', 'tag tag-category', entry.category));
-      entry.tags.forEach(function (tag) {
-        tags.append(el('li', 'tag', tag));
-      });
-
-      var trigger = el('button', 'detail-trigger', 'View details');
-      trigger.type = 'button';
-      trigger.setAttribute('data-crew-id', entry.id);
-      trigger.setAttribute('aria-label', 'View details for ' + entry.name);
-
-      copy.append(identity, description, tags, trigger);
-      card.append(checkbox, icon, copy);
-      return card;
-    }
-
-    function renderCatalog() {
-      var fragment = doc.createDocumentFragment();
-      state.visible.forEach(function (entry) {
-        fragment.append(buildCard(entry));
-      });
-      catalogEl.replaceChildren(fragment);
-      if (emptyEl) {
-        emptyEl.hidden = state.visible.length !== 0;
-        emptyEl.classList.toggle('visible', state.visible.length === 0);
+      var entry = entryById[state.activeId];
+      var toggle = previewEl && previewEl.querySelector('[data-action="toggle-select"]');
+      if (toggle && entry) {
+        var on = state.selection.has(entry.id);
+        toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
+        toggle.lastChild.textContent = on ? 'Selected' : 'Select';
       }
-      if (resultCountEl) resultCountEl.textContent = describeCount(state.visible.length, entries.length);
-      updateSelectionSummary();
     }
 
     function applyFilters() {
       state.visible = filterEntries(entries, {
         query: searchEl ? searchEl.value : '',
-        category: categoryEl ? categoryEl.value : ALL_CATEGORIES
+        category: state.category
       });
-      renderCatalog();
+      renderList();
     }
 
-    function renderCategories() {
-      if (!categoryEl) return;
-      var current = categoryEl.value || ALL_CATEGORIES;
-      categoryEl.replaceChildren();
-      var allOption = el('option', null, 'All categories');
-      allOption.value = ALL_CATEGORIES;
-      categoryEl.append(allOption);
-      getCategories(entries).forEach(function (category) {
-        var option = el('option', null, category);
-        option.value = category;
-        categoryEl.append(option);
-      });
-      categoryEl.value = getCategories(entries).indexOf(current) === -1 ? ALL_CATEGORIES : current;
+    function focusRow(id) {
+      var row = rowFor(id);
+      if (!row) return;
+      row.focus({ preventScroll: true });
+      if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
     }
 
-    function buildFileTabs(files) {
-      var groups = groupFiles(files);
-      var wrap = el('div', 'file-browser');
-      var tablist = el('div', 'file-tabs');
-      tablist.setAttribute('role', 'tablist');
-      tablist.setAttribute('aria-label', 'Template files');
-      var tabs = [];
-      var panels = [];
-
-      function activate(index, focusTab) {
-        tabs.forEach(function (tab, tabIndex) {
-          var active = tabIndex === index;
-          tab.setAttribute('aria-selected', active ? 'true' : 'false');
-          tab.tabIndex = active ? 0 : -1;
-          if (active && focusTab) tab.focus();
-        });
-        panels.forEach(function (panel, panelIndex) {
-          panel.hidden = panelIndex !== index;
-        });
+    function activate(id, options) {
+      var opts = options || {};
+      if (!entryById[id]) return;
+      if (state.activeId !== id) {
+        state.activeId = id;
+        state.fileKey = opts.fileKey || '';
+        state.collapsedDirs = new Set();
+        renderInspector();
+      } else if (opts.fileKey != null && opts.fileKey !== state.fileKey) {
+        state.fileKey = opts.fileKey;
+        renderInspector();
       }
+      syncRows();
+      updateHash();
+      if (opts.focus) focusRow(id);
+      if (opts.open && isNarrow()) showDetail();
+    }
 
-      groups.forEach(function (group, index) {
-        var tab = el('button', 'file-tab', group.label);
-        tab.type = 'button';
-        tab.id = 'detail-tab-' + index;
-        tab.setAttribute('role', 'tab');
-        tab.setAttribute('aria-controls', 'detail-panel-' + index);
-        tab.setAttribute('aria-selected', index === 0 ? 'true' : 'false');
-        tab.tabIndex = index === 0 ? 0 : -1;
-        tab.addEventListener('click', function () {
-          activate(index, false);
+    function toggleSelect(id) {
+      if (state.selection.has(id)) state.selection.delete(id);
+      else state.selection.add(id);
+      state.anchor = id;
+      syncRows();
+    }
+
+    function selectRange(fromId, toId) {
+      var a = state.order.indexOf(fromId);
+      var b = state.order.indexOf(toId);
+      if (a === -1) a = b;
+      if (b === -1) return;
+      var lo = Math.min(a, b);
+      var hi = Math.max(a, b);
+      for (var i = lo; i <= hi; i += 1) state.selection.add(state.order[i]);
+      syncRows();
+    }
+
+    function selectShown() {
+      state.order.forEach(function (id) {
+        state.selection.add(id);
+      });
+      syncRows();
+      setStatus(state.selection.size + ' selected');
+    }
+
+    function toggleAllShown() {
+      var all = state.order.length && state.order.every(function (id) { return state.selection.has(id); });
+      if (all) {
+        state.order.forEach(function (id) {
+          state.selection.delete(id);
         });
-        tab.addEventListener('keydown', function (event) {
-          var next = null;
-          if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-          else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
-          else if (event.key === 'Home') next = 0;
-          else if (event.key === 'End') next = tabs.length - 1;
-          if (next != null) {
-            event.preventDefault();
-            activate(next, true);
+        syncRows();
+        setStatus('Selection cleared');
+      } else {
+        selectShown();
+      }
+    }
+
+    function clearSelection() {
+      if (!state.selection.size) return;
+      state.selection.clear();
+      state.anchor = null;
+      syncRows();
+      setStatus('Selection cleared');
+    }
+
+    function typeahead(key, labels, current) {
+      typeBuffer += key.toLowerCase();
+      if (typeTimer) global.clearTimeout(typeTimer);
+      typeTimer = global.setTimeout(function () {
+        typeBuffer = '';
+      }, 500);
+      var single = typeBuffer.length === 1 || typeBuffer.split('').every(function (c) { return c === typeBuffer.charAt(0); });
+      var query = single ? typeBuffer.charAt(0) : typeBuffer;
+      var start = single ? current + 1 : Math.max(current, 0);
+      for (var n = 0; n < labels.length; n += 1) {
+        var index = (start + n) % labels.length;
+        if (labels[index].toLowerCase().indexOf(query) === 0) return index;
+      }
+      return -1;
+    }
+
+    function isTypeKey(event) {
+      return event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey;
+    }
+
+    catalogEl.addEventListener('click', function (event) {
+      var target = event.target;
+      if (!target || typeof target.closest !== 'function') return;
+      var band = target.closest('.band');
+      if (band) {
+        var category = band.getAttribute('data-band');
+        if (state.collapsed.has(category)) state.collapsed.delete(category);
+        else state.collapsed.add(category);
+        renderList();
+        var again = catalogEl.querySelector('[data-band="' + category.replace(/"/g, '\\"') + '"]');
+        if (again) again.focus();
+        return;
+      }
+      var row = target.closest('[role="option"]');
+      if (!row) return;
+      var id = row.getAttribute('data-id');
+      if (event.shiftKey && state.anchor) {
+        selectRange(state.anchor, id);
+        activate(id, { focus: true });
+        return;
+      }
+      if (target.closest('[data-role="check"]') || event.metaKey || event.ctrlKey) {
+        toggleSelect(id);
+        row.focus({ preventScroll: true });
+        return;
+      }
+      state.anchor = id;
+      activate(id, { focus: true, open: true });
+    });
+
+    catalogEl.addEventListener('keydown', function (event) {
+      var row = event.target && event.target.closest ? event.target.closest('[role="option"]') : null;
+      var band = event.target && event.target.closest ? event.target.closest('.band') : null;
+      if (band) {
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+          event.preventDefault();
+          if (state.order.length) activate(state.activeId && state.order.indexOf(state.activeId) !== -1 ? state.activeId : state.order[0], { focus: true });
+        }
+        return;
+      }
+      if (!row) return;
+      var id = row.getAttribute('data-id');
+      var index = state.order.indexOf(id);
+      var next = null;
+      if (event.key === 'ArrowDown') next = Math.min(index + 1, state.order.length - 1);
+      else if (event.key === 'ArrowUp') next = Math.max(index - 1, 0);
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = state.order.length - 1;
+      if (next != null) {
+        event.preventDefault();
+        var nextId = state.order[next];
+        if (event.shiftKey) {
+          if (!state.anchor) state.anchor = id;
+          selectRange(state.anchor, nextId);
+        } else {
+          state.anchor = nextId;
+        }
+        activate(nextId, { focus: true });
+        return;
+      }
+      if (event.key === ' ') {
+        event.preventDefault();
+        toggleSelect(id);
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && (event.key === 'a' || event.key === 'A')) {
+        event.preventDefault();
+        toggleAllShown();
+        return;
+      }
+      if (event.key === 'Escape' && state.selection.size) {
+        event.preventDefault();
+        clearSelection();
+        return;
+      }
+      if (event.key === 'Enter' || event.key === 'ArrowRight') {
+        event.preventDefault();
+        activate(id, { open: true });
+        focusTree();
+        return;
+      }
+      if (isTypeKey(event)) {
+        var labels = state.order.map(function (key) { return entryById[key].name; });
+        var hit = typeahead(event.key, labels, index);
+        if (hit !== -1) {
+          event.preventDefault();
+          state.anchor = state.order[hit];
+          activate(state.order[hit], { focus: true });
+        }
+      }
+    });
+
+    /* ---------- inspector ---------- */
+
+    function showDetail() {
+      if (appEl) appEl.setAttribute('data-view', 'detail');
+    }
+
+    function showList() {
+      if (appEl) appEl.setAttribute('data-view', 'list');
+      if (state.activeId) focusRow(state.activeId);
+    }
+
+    function treeKeys() {
+      if (!tree) return [''];
+      return [''].concat(state.collapsedDirs.has('') ? [] : visibleTreeKeys(tree, { has: function (key) { return !state.collapsedDirs.has(key); } }));
+    }
+
+    function renderTree() {
+      var entry = entryById[state.activeId];
+      treeEl.replaceChildren();
+      if (!entry) return;
+      tree = buildFileTree(entry.files);
+      var keys = treeKeys();
+      if (keys.indexOf(state.treeFocus) === -1) state.treeFocus = state.fileKey && keys.indexOf(state.fileKey) !== -1 ? state.fileKey : '';
+      var fragment = doc.createDocumentFragment();
+      keys.forEach(function (key) {
+        var item = el('li', 'tnode');
+        item.setAttribute('role', 'treeitem');
+        item.setAttribute('data-key', key);
+        item.tabIndex = key === state.treeFocus ? 0 : -1;
+        var level;
+        var siblings;
+        var label = el('span', 'tlabel');
+        if (key === '') {
+          level = 1;
+          siblings = [''];
+          item.classList.add('troot');
+          item.setAttribute('aria-expanded', state.collapsedDirs.has('') ? 'false' : 'true');
+          var avatar = el('span', 'avatar sm', initialsFor(entry.name));
+          avatar.setAttribute('aria-hidden', 'true');
+          label.textContent = entry.name;
+          item.append(avatar, label, el('span', 'tmeta tnum', String(entry.files.length)));
+        } else {
+          var node = tree.nodes[key];
+          level = node.depth + 1;
+          siblings = node.parent ? tree.nodes[node.parent].children : tree.roots;
+          var guides = el('span', 'guides');
+          guides.setAttribute('aria-hidden', 'true');
+          for (var g = 0; g < node.depth; g += 1) guides.append(el('span', 'tguide'));
+          item.append(guides);
+          label.textContent = node.name;
+          if (node.type === 'dir') {
+            item.classList.add('tdir');
+            item.setAttribute('aria-expanded', state.collapsedDirs.has(key) ? 'false' : 'true');
+            var folder = el('span', 'ficon ficon-dir');
+            folder.setAttribute('aria-hidden', 'true');
+            folder.append(svg(ICONS.folder));
+            item.append(folder, label);
+          } else {
+            item.append(fileIcon(node.path), label);
+            if (/^skills\/[^/]+\/SKILL\.md$/i.test(node.path)) item.append(el('span', 'tmeta', 'Skill'));
           }
-        });
-        tabs.push(tab);
-        tablist.append(tab);
+        }
+        item.setAttribute('aria-level', String(level));
+        item.setAttribute('aria-posinset', String(siblings.indexOf(key) + 1));
+        item.setAttribute('aria-setsize', String(siblings.length));
+        if (key === state.fileKey) item.setAttribute('aria-selected', 'true');
+        else if (key === '' || tree.nodes[key].type === 'file') item.setAttribute('aria-selected', 'false');
+        fragment.append(item);
+      });
+      treeEl.append(fragment);
+    }
 
-        var panel = el('div', 'file-panel');
-        panel.id = 'detail-panel-' + index;
-        panel.setAttribute('role', 'tabpanel');
-        panel.setAttribute('aria-labelledby', tab.id);
-        panel.hidden = index !== 0;
+    function renderInline(parent, text) {
+      parseInline(text).forEach(function (part) {
+        if (part.type === 'code') parent.append(el('code', null, part.text));
+        else if (part.type === 'strong') parent.append(el('strong', null, part.text));
+        else if (part.type === 'link') {
+          var a = el('a', null, part.text);
+          a.href = part.href;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          parent.append(a);
+        } else parent.append(doc.createTextNode(part.text));
+      });
+    }
 
-        var list = el('div', 'file-list');
-        var pre = el('pre', 'file-content');
-        var code = doc.createElement('code');
-        pre.append(code);
-        var itemButtons = [];
-
-        function showFile(file, activeButton) {
-          code.textContent = file.content || '';
-          itemButtons.forEach(function (button) {
-            var current = button === activeButton;
-            button.setAttribute('aria-current', current ? 'true' : 'false');
-            button.classList.toggle('active', current);
+    function renderMarkdown(text) {
+      var wrap = el('div', 'md');
+      parseMarkdown(text).forEach(function (block) {
+        var node;
+        if (block.type === 'h') {
+          node = el('h' + Math.min(6, block.level + 1));
+          node.className = 'md-h md-h' + block.level;
+          renderInline(node, block.text);
+        } else if (block.type === 'p' || block.type === 'quote') {
+          node = el(block.type === 'p' ? 'p' : 'blockquote');
+          renderInline(node, block.text);
+        } else if (block.type === 'ul' || block.type === 'ol') {
+          node = el(block.type);
+          if (block.type === 'ol' && block.start !== 1) node.start = block.start;
+          block.items.forEach(function (itemText) {
+            var li = el('li');
+            renderInline(li, itemText);
+            node.append(li);
+          });
+        } else if (block.type === 'code') {
+          node = el('pre', 'md-code');
+          node.append(el('code', null, block.text));
+        } else if (block.type === 'hr') {
+          node = el('hr');
+        } else if (block.type === 'props') {
+          node = el('dl', 'md-props');
+          block.items.forEach(function (prop) {
+            node.append(el('dt', null, prop.key), el('dd', null, prop.value));
           });
         }
-
-        group.files.forEach(function (file) {
-          var item = el('button', 'file-item', file.path);
-          item.type = 'button';
-          item.addEventListener('click', function () {
-            showFile(file, item);
-          });
-          itemButtons.push(item);
-          list.append(item);
-        });
-
-        if (group.files.length) showFile(group.files[0], itemButtons[0]);
-        panel.append(list, pre);
-        panels.push(panel);
-        wrap.append(panel);
+        if (node) wrap.append(node);
       });
-
-      wrap.prepend(tablist);
       return wrap;
     }
 
-    function buildDetail(entry) {
-      var fragment = doc.createDocumentFragment();
-      var head = el('div', 'detail-head');
-      head.append(el('h2', 'detail-title', entry.name));
-      head.append(el('span', 'tag tag-category', entry.category));
-      fragment.append(head);
+    function renderOverview(entry) {
+      var wrap = el('div', 'overview');
+      var head = el('div', 'ov-head');
+      var avatar = el('span', 'avatar lg', initialsFor(entry.name));
+      avatar.setAttribute('aria-hidden', 'true');
+      var titles = el('div', 'ov-titles');
+      titles.append(el('h2', 'ov-title', entry.name));
+      var meta = el('p', 'ov-meta');
+      meta.append(el('span', null, entry.category), el('span', 'dot-sep', '·'), el('span', 'tnum', plural(entry.files.length, 'file')));
+      titles.append(meta);
+      head.append(avatar, titles);
+      wrap.append(head);
 
-      var about = el('section', 'detail-about');
-      about.append(el('h3', 'detail-section-title', 'About'));
-      about.append(el('p', 'detail-description', entry.description || 'No description provided.'));
-      if (entry.summary && entry.summary !== entry.description) {
-        about.append(el('p', 'detail-summary', entry.summary));
+      var actions = el('div', 'ov-actions');
+      var toggle = el('button', 'btn ghost');
+      toggle.type = 'button';
+      toggle.setAttribute('data-action', 'toggle-select');
+      toggle.setAttribute('aria-pressed', state.selection.has(entry.id) ? 'true' : 'false');
+      var box = el('span', 'check');
+      box.setAttribute('aria-hidden', 'true');
+      box.append(svg(ICONS.check));
+      toggle.append(box, el('span', null, state.selection.has(entry.id) ? 'Selected' : 'Select'));
+      var copy = el('button', 'btn solid');
+      copy.type = 'button';
+      copy.setAttribute('data-action', 'copy-one');
+      copy.append(svg('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>'), el('span', null, 'Copy install prompt'));
+      actions.append(toggle, copy);
+      wrap.append(actions);
+
+      var props = el('dl', 'ov-props');
+      function prop(label, value) {
+        var dd = el('dd');
+        if (typeof value === 'string') dd.textContent = value;
+        else dd.append(value);
+        props.append(el('dt', null, label), dd);
       }
+      if (entry.summary) prop('Job', entry.summary);
+      prop('Category', entry.category);
       if (entry.source) {
-        var credit = el('p', 'detail-credit');
-        credit.append(doc.createTextNode('Credit: '));
         if (entry.source.url) {
-          var link = el('a', 'credit-link', entry.source.label);
+          var link = el('a', null, entry.source.label);
           link.href = entry.source.url;
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
-          credit.append(link);
-        } else {
-          credit.append(doc.createTextNode(entry.source.label));
-        }
-        about.append(credit);
+          prop('Credit', link);
+        } else prop('Credit', entry.source.label);
       }
       if (entry.tags.length) {
-        var tagList = el('ul', 'catalog-tags');
-        tagList.setAttribute('aria-label', 'Tags');
+        var chips = el('span', 'chips');
         entry.tags.forEach(function (tag) {
-          tagList.append(el('li', 'tag', tag));
+          chips.append(el('span', 'chip', tag));
         });
-        about.append(tagList);
+        prop('Tags', chips);
       }
-      fragment.append(about);
+      wrap.append(props);
+      if (entry.description) wrap.append(el('p', 'ov-desc', entry.description));
+      wrap.append(el('p', 'ov-note', 'Independent adaptation of a public description. Not the original configuration, and not endorsed by its author or by Capy'));
+      return wrap;
+    }
 
-      var filesSection = el('section', 'detail-files');
-      filesSection.append(el('h3', 'detail-section-title', 'Files'));
-      if (!entry.files.length) {
-        filesSection.append(el('p', 'detail-note', 'No files are included with this template yet.'));
-      } else {
-        filesSection.append(buildFileTabs(entry.files));
+    function currentFile() {
+      var entry = entryById[state.activeId];
+      if (!entry || !state.fileKey) return null;
+      for (var i = 0; i < entry.files.length; i += 1) {
+        if (entry.files[i].path === state.fileKey) return entry.files[i];
       }
-      fragment.append(filesSection);
-      return fragment;
+      return null;
+    }
+
+    function renderPreview() {
+      var entry = entryById[state.activeId];
+      previewEl.replaceChildren();
+      filePathEl.replaceChildren();
+      if (!entry) {
+        previewEl.append(el('p', 'empty', 'Choose a Captain to see its files'));
+        fileSizeEl.textContent = '';
+        return;
+      }
+      var file = currentFile();
+      if (!file) {
+        filePathEl.append(el('span', 'path-dir', entry.name), el('span', 'path-sep', '/'), el('span', 'path-base', 'Overview'));
+        fileSizeEl.textContent = plural(entry.files.length, 'file');
+        if (modeEl) modeEl.hidden = true;
+        if (copyFileEl) copyFileEl.setAttribute('aria-label', 'Copy install prompt for ' + entry.name);
+        previewEl.append(renderOverview(entry));
+        previewEl.setAttribute('aria-label', entry.name + ' overview');
+        return;
+      }
+      var cut = file.path.lastIndexOf('/');
+      filePathEl.append(fileIcon(file.path));
+      if (cut !== -1) filePathEl.append(el('span', 'path-dir', file.path.slice(0, cut + 1)));
+      filePathEl.append(el('span', 'path-base', file.path.slice(cut + 1)));
+      fileSizeEl.textContent = formatBytes(byteLength(file.content));
+      if (modeEl) {
+        modeEl.hidden = fileKind(file.path) !== 'md';
+        modeEl.querySelectorAll('button').forEach(function (button) {
+          button.setAttribute('aria-pressed', button.getAttribute('data-mode') === state.mode ? 'true' : 'false');
+        });
+      }
+      if (copyFileEl) copyFileEl.setAttribute('aria-label', 'Copy ' + file.path);
+      previewEl.setAttribute('aria-label', file.path + ' preview');
+      if (state.mode === 'source' || fileKind(file.path) !== 'md') {
+        var pre = el('pre', 'source');
+        pre.append(el('code', null, file.content));
+        previewEl.append(pre);
+      } else {
+        previewEl.append(renderMarkdown(file.content));
+      }
+      previewEl.scrollTop = 0;
+    }
+
+    function renderInspector() {
+      renderTree();
+      renderPreview();
+    }
+
+    function openTreeKey(key) {
+      if (key === '' || (tree && tree.nodes[key] && tree.nodes[key].type === 'file')) {
+        state.fileKey = key;
+        state.treeFocus = key;
+        renderInspector();
+        updateHash();
+        return true;
+      }
+      return false;
+    }
+
+    function focusTree(key) {
+      var target = key != null ? key : state.treeFocus;
+      var item = treeEl.querySelector('[data-key="' + target.replace(/"/g, '\\"') + '"]') || treeEl.querySelector('[role="treeitem"]');
+      if (!item) return;
+      treeEl.querySelectorAll('[role="treeitem"]').forEach(function (node) {
+        node.tabIndex = node === item ? 0 : -1;
+      });
+      state.treeFocus = item.getAttribute('data-key');
+      item.focus({ preventScroll: true });
+      if (typeof item.scrollIntoView === 'function') item.scrollIntoView({ block: 'nearest' });
+    }
+
+    function toggleDir(key, open) {
+      var isOpen = !state.collapsedDirs.has(key);
+      var want = open == null ? !isOpen : open;
+      if (want === isOpen) return false;
+      if (want) state.collapsedDirs.delete(key);
+      else state.collapsedDirs.add(key);
+      state.treeFocus = key;
+      renderTree();
+      focusTree(key);
+      return true;
+    }
+
+    treeEl.addEventListener('click', function (event) {
+      var item = event.target && event.target.closest ? event.target.closest('[role="treeitem"]') : null;
+      if (!item) return;
+      var key = item.getAttribute('data-key');
+      if (key !== '' && tree.nodes[key] && tree.nodes[key].type === 'dir') {
+        toggleDir(key);
+        return;
+      }
+      openTreeKey(key);
+      focusTree(key);
+    });
+
+    treeEl.addEventListener('keydown', function (event) {
+      var item = event.target && event.target.closest ? event.target.closest('[role="treeitem"]') : null;
+      if (!item) return;
+      var key = item.getAttribute('data-key');
+      var keys = treeKeys();
+      var index = keys.indexOf(key);
+      var node = key === '' ? null : tree.nodes[key];
+      var isDir = key === '' || (node && node.type === 'dir');
+      var next = null;
+      if (event.key === 'ArrowDown') next = Math.min(index + 1, keys.length - 1);
+      else if (event.key === 'ArrowUp') next = Math.max(index - 1, 0);
+      else if (event.key === 'Home') next = 0;
+      else if (event.key === 'End') next = keys.length - 1;
+      if (next != null) {
+        event.preventDefault();
+        var nk = keys[next];
+        if (nk === '' || tree.nodes[nk].type === 'file') openTreeKey(nk);
+        focusTree(nk);
+        return;
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        if (isDir && state.collapsedDirs.has(key)) toggleDir(key, true);
+        else if (isDir && keys[index + 1] != null && index + 1 < keys.length) {
+          var child = keys[index + 1];
+          if (tree.nodes[child].type === 'file') openTreeKey(child);
+          focusTree(child);
+        }
+        return;
+      }
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        if (isDir && key !== '' && !state.collapsedDirs.has(key)) toggleDir(key, false);
+        else if (key === '') {
+          if (isNarrow()) showList();
+          else focusRow(state.activeId);
+        } else {
+          var parent = node.parent || '';
+          if (parent === '') openTreeKey('');
+          focusTree(parent);
+        }
+        return;
+      }
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        if (key !== '' && isDir) toggleDir(key);
+        else {
+          openTreeKey(key);
+          focusTree(key);
+          if (event.key === 'Enter' && previewEl) previewEl.focus();
+        }
+        return;
+      }
+      if (event.key === 'Escape' && isNarrow()) {
+        event.preventDefault();
+        showList();
+        return;
+      }
+      if (isTypeKey(event)) {
+        var labels = keys.map(function (k) { return k === '' ? entryById[state.activeId].name : tree.nodes[k].name; });
+        var hit = typeahead(event.key, labels, index);
+        if (hit !== -1) {
+          event.preventDefault();
+          var hk = keys[hit];
+          if (hk === '' || tree.nodes[hk].type === 'file') openTreeKey(hk);
+          focusTree(hk);
+        }
+      }
+    });
+
+    if (modeEl) {
+      modeEl.addEventListener('click', function (event) {
+        var button = event.target && event.target.closest ? event.target.closest('button[data-mode]') : null;
+        if (!button) return;
+        state.mode = button.getAttribute('data-mode');
+        renderPreview();
+      });
+    }
+
+    previewEl.addEventListener('click', function (event) {
+      var action = event.target && event.target.closest ? event.target.closest('[data-action]') : null;
+      if (!action) return;
+      var entry = entryById[state.activeId];
+      if (!entry) return;
+      if (action.getAttribute('data-action') === 'toggle-select') {
+        toggleSelect(entry.id);
+      } else if (action.getAttribute('data-action') === 'copy-one') {
+        copyText(buildPrompt([entry], { project: projectEl ? projectEl.value : '' }), function (ok) {
+          if (ok) toast('Install prompt copied', 'For ' + entry.name + '. Paste it into a Capy thread; nothing is installed yet');
+          else toast('Could not copy', 'Your browser blocked the clipboard. Use Install prompt to select it by hand');
+        });
+      }
+    });
+
+    previewEl.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' || (event.key === 'ArrowLeft' && event.target === previewEl)) {
+        event.preventDefault();
+        focusTree();
+      }
+    });
+
+    if (copyFileEl) {
+      copyFileEl.addEventListener('click', function () {
+        var entry = entryById[state.activeId];
+        if (!entry) return;
+        var file = currentFile();
+        var text = file ? file.content : buildPrompt([entry], { project: projectEl ? projectEl.value : '' });
+        copyText(text, function (ok) {
+          if (!ok) {
+            toast('Could not copy', 'Your browser blocked the clipboard. Switch to Source and select the text');
+            return;
+          }
+          toast(file ? 'Copied ' + file.path.split('/').pop() : 'Install prompt copied', file ? formatBytes(byteLength(file.content)) + ' from ' + entry.name : 'For ' + entry.name + '. Nothing is installed yet');
+        });
+      });
+    }
+
+    if (backEl) backEl.addEventListener('click', showList);
+
+    /* ---------- clipboard and dialog ---------- */
+
+    function legacyCopyText(text) {
+      var area = doc.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      doc.body.append(area);
+      area.select();
+      var ok = false;
+      try {
+        ok = doc.execCommand('copy') === true;
+      } catch (error) {
+        ok = false;
+      }
+      area.remove();
+      return ok;
+    }
+
+    function copyText(text, done) {
+      if (!text) {
+        done(false);
+        return;
+      }
+      if (global.navigator && global.navigator.clipboard && typeof global.navigator.clipboard.writeText === 'function') {
+        global.navigator.clipboard.writeText(text).then(
+          function () {
+            done(true);
+          },
+          function () {
+            done(legacyCopyText(text));
+          }
+        );
+        return;
+      }
+      done(legacyCopyText(text));
     }
 
     function dialogOpen(dialog) {
@@ -625,7 +1500,8 @@
       if (!dialog) return;
       var target = dialog.__crewReturnFocus;
       dialog.__crewReturnFocus = null;
-      if (target && typeof target.focus === 'function' && doc.contains(target)) target.focus();
+      if (target && typeof target.focus === 'function' && doc.contains(target) && !target.disabled) target.focus();
+      else if (state.activeId) focusRow(state.activeId);
     }
 
     function wireDialog(dialog) {
@@ -635,15 +1511,6 @@
       });
     }
 
-    function openDetailFor(entry, opener) {
-      if (!entry || !detailContentEl || !detailDialog) return;
-      detailContentEl.replaceChildren(buildDetail(entry));
-      if (!detailDialog.hasAttribute('aria-labelledby') && !detailDialog.hasAttribute('aria-label')) {
-        detailDialog.setAttribute('aria-label', entry.name + ' details');
-      }
-      showDialog(detailDialog, opener);
-    }
-
     function syncInstallPrompt() {
       if (!installPromptEl) return;
       installPromptEl.value = buildPrompt(selectedEntries(), {
@@ -651,138 +1518,160 @@
       });
     }
 
+    function whereToPaste() {
+      var projectName = projectEl ? projectEl.value.trim() : '';
+      return projectName
+        ? 'Paste it into a new thread inside "' + projectName + '"'
+        : 'Paste it into a thread with no project';
+    }
+
     function openInstall() {
       if (!state.selection.size) {
-        setStatus('Select at least one template before building an install prompt.');
+        setStatus('Select at least one Captain before building an install prompt');
         return;
       }
       syncInstallPrompt();
       showDialog(installDialog, openInstallEl);
       if (installPromptEl && typeof installPromptEl.focus === 'function') {
         installPromptEl.focus();
-        if (typeof installPromptEl.setSelectionRange === 'function') {
-          try {
-            installPromptEl.setSelectionRange(0, 0);
-            installPromptEl.scrollTop = 0;
-          } catch (error) {
-            /* older engines cannot programmatically select a textarea range */
-          }
+        try {
+          installPromptEl.setSelectionRange(0, 0);
+          installPromptEl.scrollTop = 0;
+        } catch (error) {
+          /* older engines cannot programmatically select a textarea range */
         }
       }
-      var projectName = projectEl ? projectEl.value.trim() : '';
-      var where = projectName
-        ? 'a new thread inside "' + projectName + '"'
-        : 'a new thread that has no project (choose "No project" if your composer offers it)';
-      setStatus('Install prompt ready for ' + state.selection.size + ' template' + (state.selection.size === 1 ? '' : 's') + '. Paste it into ' + where + '. Clipboard text only; nothing is provisioned yet.');
-    }
-
-    function legacyCopy(textarea) {
-      if (!textarea) return false;
-      textarea.focus();
-      if (typeof textarea.select === 'function') textarea.select();
-      try {
-        return doc.execCommand('copy') === true;
-      } catch (error) {
-        return false;
-      }
+      setStatus('Install prompt ready for ' + plural(state.selection.size, 'Captain') + '. ' + whereToPaste() + '. Clipboard text only; nothing is provisioned yet');
     }
 
     function copyPrompt() {
       if (!installPromptEl) return;
       var text = installPromptEl.value;
       if (!text) {
-        setStatus('There is no install prompt to copy yet.');
+        setStatus('There is no install prompt to copy yet');
         return;
       }
-      var finish = function (copied) {
+      copyText(text, function (copied) {
         if (copied) {
-          var projectName = projectEl ? projectEl.value.trim() : '';
-          setStatus('Install prompt copied (clipboard text only, nothing is installed yet). Paste it into ' + (projectName
-            ? 'a new thread inside "' + projectName + '".'
-            : 'a new thread that has no project, choosing "No project" only if your composer offers it.'));
-          if (copyPromptEl) {
+          toast('Install prompt copied', whereToPaste() + '. Nothing is installed yet');
+          var label = copyPromptEl && copyPromptEl.querySelector('.label');
+          if (label) {
             if (copyTimer) global.clearTimeout(copyTimer);
-            copyPromptEl.textContent = 'Copied';
+            label.textContent = 'Copied';
             copyTimer = global.setTimeout(function () {
-              copyPromptEl.textContent = copyPromptLabel;
+              label.textContent = 'Copy prompt';
             }, 2000);
           }
           return;
         }
         installPromptEl.focus();
-        if (typeof installPromptEl.select === 'function') installPromptEl.select();
-        else if (typeof installPromptEl.setSelectionRange === 'function') {
-          try {
-            installPromptEl.setSelectionRange(0, text.length);
-          } catch (error) {
-            /* ignore */
-          }
+        installPromptEl.select();
+        setStatus('Copy did not work in this browser. The prompt is selected; press Control or Command C to copy it');
+      });
+    }
+
+    function copySelected() {
+      var list = selectedEntries();
+      if (!list.length) return;
+      copyText(buildPrompt(list, { project: projectEl ? projectEl.value : '' }), function (ok) {
+        if (ok) toast('Install prompt copied', plural(list.length, 'Captain') + '. ' + whereToPaste() + '; nothing is installed yet');
+        else openInstall();
+      });
+    }
+
+    /* ---------- tabs, search, global keys ---------- */
+
+    function selectTab(tab, focus) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', on ? 'true' : 'false');
+        t.tabIndex = on ? 0 : -1;
+        var panel = byId(t.getAttribute('aria-controls'));
+        if (panel) panel.hidden = !on;
+      });
+      if (focus) tab.focus();
+    }
+
+    tabs.forEach(function (tab, index) {
+      tab.addEventListener('click', function () {
+        selectTab(tab, false);
+      });
+      tab.addEventListener('keydown', function (event) {
+        var next = null;
+        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = tabs.length - 1;
+        if (next != null) {
+          event.preventDefault();
+          selectTab(tabs[next], true);
         }
-        setStatus('Clipboard unavailable. The prompt is selected: press Ctrl+C or Cmd+C to copy it.');
-      };
+      });
+    });
 
-      if (global.navigator && global.navigator.clipboard && typeof global.navigator.clipboard.writeText === 'function') {
-        global.navigator.clipboard.writeText(text).then(
-          function () {
-            finish(true);
-          },
-          function () {
-            finish(legacyCopy(installPromptEl));
+    if (searchEl) {
+      searchEl.addEventListener('input', applyFilters);
+      searchEl.addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          if (state.order.length) activate(state.order.indexOf(state.activeId) !== -1 ? state.activeId : state.order[0], { focus: true });
+        } else if (event.key === 'Escape') {
+          if (searchEl.value) {
+            event.preventDefault();
+            searchEl.value = '';
+            applyFilters();
+          } else if (state.activeId) {
+            focusRow(state.activeId);
           }
-        );
-        return;
-      }
-      finish(legacyCopy(installPromptEl));
-    }
-
-    function clearFilters() {
-      if (searchEl) searchEl.value = '';
-      if (categoryEl) categoryEl.value = ALL_CATEGORIES;
-      applyFilters();
-      if (searchEl) searchEl.focus();
-      setStatus('Filters cleared.');
-    }
-
-    function clearSelection() {
-      state.selection.clear();
-      catalogEl.querySelectorAll('input[type="checkbox"][data-crew-id]').forEach(function (input) {
-        input.checked = false;
+        } else if (event.key === 'Enter') {
+          event.preventDefault();
+          if (state.order.length) activate(state.order[0], { focus: true, open: true });
+        }
       });
-      catalogEl.querySelectorAll('.catalog-item.selected').forEach(function (card) {
-        card.classList.remove('selected');
-      });
-      updateSelectionSummary();
-      setStatus('Selection cleared.');
     }
 
-    catalogEl.addEventListener('change', function (event) {
-      var target = event.target;
-      if (!target || target.type !== 'checkbox') return;
-      var id = target.getAttribute('data-crew-id');
-      if (!id || !entryById[id]) return;
-      if (target.checked) state.selection.add(id);
-      else state.selection.delete(id);
-      var card = target.closest ? target.closest('.catalog-item') : null;
-      if (card) card.classList.toggle('selected', target.checked);
-      updateSelectionSummary();
+    doc.addEventListener('keydown', function (event) {
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+      var t = event.target;
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      if (dialogOpen(installDialog) || !searchEl) return;
+      event.preventDefault();
+      selectTab(tabs[0], false);
+      if (isNarrow()) showList();
+      searchEl.focus();
+      searchEl.select();
     });
 
-    catalogEl.addEventListener('click', function (event) {
-      var target = event.target;
-      if (!target || typeof target.closest !== 'function') return;
-      var trigger = target.closest('.detail-trigger');
-      if (!trigger) return;
-      var entry = entryById[trigger.getAttribute('data-crew-id')];
-      if (entry) openDetailFor(entry, trigger);
+    if (categoryEl) {
+      categoryEl.addEventListener('change', function () {
+        setCategory(categoryEl.value);
+      });
+    }
+    doc.querySelectorAll('.sidebar').forEach(function (sidebar) {
+      sidebar.addEventListener('click', function (event) {
+        var button = event.target && event.target.closest ? event.target.closest('[data-category]') : null;
+        if (button) setCategory(button.getAttribute('data-category'));
+      });
     });
-
-    if (searchEl) searchEl.addEventListener('input', applyFilters);
-    if (categoryEl) categoryEl.addEventListener('change', applyFilters);
-    if (clearFiltersEl) clearFiltersEl.addEventListener('click', clearFilters);
+    if (clearFiltersEl) {
+      clearFiltersEl.addEventListener('click', function () {
+        if (searchEl) searchEl.value = '';
+        setCategory(ALL_CATEGORIES);
+        if (searchEl) searchEl.focus();
+        setStatus('Filters cleared');
+      });
+    }
+    if (selectVisibleEl) selectVisibleEl.addEventListener('click', selectShown);
+    if (copySelectedEl) copySelectedEl.addEventListener('click', copySelected);
     if (clearSelectionEl) {
       clearSelectionEl.addEventListener('click', function () {
         clearSelection();
-        clearSelectionEl.blur();
+        if (state.activeId) focusRow(state.activeId);
+      });
+    }
+    if (bulkBarEl) {
+      bulkBarEl.addEventListener('animationend', function () {
+        bulkBarEl.classList.remove('entering');
       });
     }
     if (openInstallEl) openInstallEl.addEventListener('click', openInstall);
@@ -797,22 +1686,21 @@
         closeDialog(installDialog);
       });
     }
-    if (closeDetailEl) {
-      closeDetailEl.addEventListener('click', function () {
-        closeDialog(detailDialog);
+    wireDialog(installDialog);
+
+    if (narrowQuery && typeof narrowQuery.addEventListener === 'function') {
+      narrowQuery.addEventListener('change', function () {
+        if (!isNarrow() && appEl) appEl.setAttribute('data-view', 'list');
       });
     }
 
-    wireDialog(installDialog);
-    wireDialog(detailDialog);
-
-    if (installPromptEl && !installPromptEl.hasAttribute('aria-label') && !installPromptEl.hasAttribute('aria-labelledby')) {
-      installPromptEl.setAttribute('aria-label', 'Install prompt');
-    }
-
+    readHash();
     renderCategories();
     applyFilters();
-    updateSelectionSummary();
+    renderInspector();
+    var initialRow = rowFor(state.activeId);
+    if (initialRow && typeof initialRow.scrollIntoView === 'function') initialRow.scrollIntoView({ block: 'nearest' });
+    doc.body.classList.add('ready');
   }
 
   var api = {
@@ -822,7 +1710,14 @@
     buildPrompt: buildPrompt,
     isHttpsUrl: isHttpsUrl,
     normalizeEntries: normalizeEntries,
-    normalizeTemplatePath: normalizeTemplatePath
+    normalizeTemplatePath: normalizeTemplatePath,
+    buildFileTree: buildFileTree,
+    visibleTreeKeys: visibleTreeKeys,
+    fileKind: fileKind,
+    formatBytes: formatBytes,
+    byteLength: byteLength,
+    parseMarkdown: parseMarkdown,
+    parseInline: parseInline
   };
 
   global.CrewLibrary = api;

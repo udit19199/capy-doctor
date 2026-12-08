@@ -7,7 +7,13 @@ const {
   getCategories,
   buildPrompt,
   isHttpsUrl,
-  normalizeEntries
+  normalizeEntries,
+  buildFileTree,
+  visibleTreeKeys,
+  fileKind,
+  formatBytes,
+  parseMarkdown,
+  parseInline
 } = require('../app.js');
 
 const catalog = [
@@ -300,4 +306,60 @@ test('sources with javascript URLs never reach the prompt', () => {
     }
   ]);
   assert.ok(!prompt.includes('javascript:'));
+});
+
+test('file tree nests skill folders, lists folders first, and sorts names case-insensitively', () => {
+  const tree = buildFileTree([
+    { path: 'README.md', content: '' },
+    { path: 'skills/b-skill/SKILL.md', content: 'x' },
+    { path: 'AGENTS.md', content: '' },
+    { path: 'getposts.js', content: '' },
+    { path: 'skills/a-skill/SKILL.md', content: 'y' },
+    { path: '../escape.md', content: '' }
+  ]);
+  assert.deepEqual(tree.roots, ['skills/', 'AGENTS.md', 'getposts.js', 'README.md']);
+  assert.deepEqual(tree.nodes['skills/'].children, ['skills/a-skill/', 'skills/b-skill/']);
+  assert.equal(tree.nodes['skills/a-skill/SKILL.md'].depth, 3);
+  assert.equal(tree.nodes['skills/a-skill/SKILL.md'].content, 'y');
+  assert.equal(tree.nodes['../escape.md'], undefined);
+});
+
+test('visible tree keys skip the contents of closed folders', () => {
+  const tree = buildFileTree([{ path: 'skills/x/SKILL.md' }, { path: 'CREW.md' }]);
+  assert.deepEqual(visibleTreeKeys(tree), ['skills/', 'skills/x/', 'skills/x/SKILL.md', 'CREW.md']);
+  const closed = new Set(['skills/x/']);
+  assert.deepEqual(visibleTreeKeys(tree, { has: (k) => !closed.has(k) }), ['skills/', 'skills/x/', 'CREW.md']);
+});
+
+test('file kinds and sizes read like the Drive file chrome', () => {
+  assert.equal(fileKind('skills/x/SKILL.md'), 'md');
+  assert.equal(fileKind('lock.sh'), 'sh');
+  assert.equal(fileKind('getposts.js'), 'js');
+  assert.equal(fileKind('LICENSE'), 'file');
+  assert.equal(formatBytes(258), '258 B');
+  assert.equal(formatBytes(1024), '1 KB');
+  assert.equal(formatBytes(1331), '1.3 KB');
+});
+
+test('markdown preview parses front matter, headings, lists, and fences without HTML', () => {
+  const blocks = parseMarkdown('---\nname: weed\ndescription: Use it\n---\n\n# Title\n\n1. One\n2. Two\n\n- a\n  continued\n\n````\n<script>x</script>\n```\n````\n\nPlain <b>text</b>');
+  assert.deepEqual(blocks.map((b) => b.type), ['props', 'h', 'ol', 'ul', 'code', 'p']);
+  assert.deepEqual(blocks[0].items, [{ key: 'name', value: 'weed' }, { key: 'description', value: 'Use it' }]);
+  assert.deepEqual(blocks[3].items, ['a continued']);
+  assert.equal(blocks[4].text, '<script>x</script>\n```');
+  assert.equal(blocks[5].text, 'Plain <b>text</b>');
+});
+
+test('inline markdown keeps only https links', () => {
+  assert.deepEqual(parseInline('see `a.md` and **b** at [x](https://x.ai/bot) or [y](javascript:alert(1))'), [
+    { type: 'text', text: 'see ' },
+    { type: 'code', text: 'a.md' },
+    { type: 'text', text: ' and ' },
+    { type: 'strong', text: 'b' },
+    { type: 'text', text: ' at ' },
+    { type: 'link', text: 'x', href: 'https://x.ai/bot' },
+    { type: 'text', text: ' or ' },
+    { type: 'text', text: 'y' },
+    { type: 'text', text: ')' }
+  ]);
 });

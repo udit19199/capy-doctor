@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light dark">
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f4">
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#09090a">
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000">
     <meta name="description" content="Crew Library is an independent, community-made catalog of Captain templates for Capy. Pick Captains, review their AGENTS.md, CREW.md and skills, and copy one install prompt.">
     <title>Crew Library</title>
     <link rel="stylesheet" href="styles.css">
@@ -14,59 +14,52 @@
     <noscript><style>.catalog-loading { display: none; }</style></noscript>
   </head>
   <body>
-    <a class="skip-link" href="#catalog-section">Skip to catalog</a>
-    <div class="app">
+    <a class="skip-link" href="#catalog">Skip to Captains</a>
+    <div class="app" data-view="list">
       <nav class="sidebar" aria-label="Crew Library">
         <div class="top">
           <span class="mark" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5 13.5 5.5 8 8.5 2.5 5.5z"/><path d="M2.5 8.5 8 11.5l5.5-3"/><path d="M2.5 11 8 14l5.5-3"/></svg></span>
-          <span>Crew Library</span>
+          <span class="top-title">Crew Library</span>
         </div>
-        <a class="nav-item" href="#catalog-section" aria-current="page"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="9" y="2.5" width="4.5" height="4.5" rx="1"/><rect x="2.5" y="9" width="4.5" height="4.5" rx="1"/><rect x="9" y="9" width="4.5" height="4.5" rx="1"/></svg>Captains</a>
-        <a class="nav-item" href="#install-guide"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.5M5 7l3 3 3-3M3 12.5h10"/></svg>How install works</a>
-        <a class="nav-item" href="#drive-files"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h4.5l3 3v8h-7.5z"/><path d="M9 2.5v3h3"/></svg>What a Captain carries</a>
-        <a class="nav-item" href="#about"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 7.5v3M8 5.25v.01"/></svg>About and credit</a>
-        <p class="credit">Independent community project. Not made, reviewed, or endorsed by Capy.</p>
+        <button type="button" class="nav-item" data-category="all" aria-pressed="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5h8M5.5 8h8M5.5 11.5h8"/><path d="M2.5 4.5h.01M2.5 8h.01M2.5 11.5h.01"/></svg><span class="label">All Captains</span><span class="count tnum" data-count="all"></span></button>
+        <div class="group" id="category-group-label">Categories</div>
+        <div id="category-nav" class="nav-list" role="group" aria-labelledby="category-group-label"></div>
+        <div class="sidebar-foot">
+          <p class="credit">Independent community project. Not made, reviewed, or endorsed by Capy</p>
+        </div>
       </nav>
 
       <main class="panel" id="main">
         <header class="page-head">
-          <span class="mark phone-mark" aria-hidden="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5 13.5 5.5 8 8.5 2.5 5.5z"/><path d="M2.5 8.5 8 11.5l5.5-3"/><path d="M2.5 11 8 14l5.5-3"/></svg></span>
-          <h1><span class="crumb">Crew Library</span>Captains</h1>
-          <a class="btn ghost" href="#install-guide">How install works</a>
+          <div class="tabs" role="tablist" aria-label="Crew Library views">
+            <button type="button" class="tab" role="tab" id="tab-captains" aria-controls="view-captains" aria-selected="true"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 4.5h8M5.5 8h8M5.5 11.5h8"/><path d="M2.5 4.5h.01M2.5 8h.01M2.5 11.5h.01"/></svg>Captains</button>
+            <button type="button" class="tab" role="tab" id="tab-guide" aria-controls="view-guide" aria-selected="false" tabindex="-1"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5a1 1 0 0 1 1-1h8.5v10H4a1 1 0 0 0-1 1z"/><path d="M3 13.5a1 1 0 0 0 1 1h8.5v-2"/></svg>How install works</button>
+          </div>
+          <span class="head-spacer"></span>
+          <span id="result-count" class="head-meta tnum" aria-live="polite"></span>
         </header>
 
-        <div class="scroll" id="scroll">
-          <section class="intro" aria-labelledby="intro-title">
-            <h2 id="intro-title">Captain templates for your crew</h2>
-            <p class="lede">Browse ready-made Captains, read the exact AGENTS.md, CREW.md and skills each one ships with, then preview and copy one install prompt you paste into Capy yourself. Nothing installs from this page</p>
-            <div class="notice" role="note">
-              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 7.5v3M8 5.25v.01"/></svg>
-              <p id="attribution">Independent, unofficial catalog. Not affiliated with or endorsed by Capy. Templates are original adaptations of public profiles shared by <a href="https://x.com/poteto" rel="noopener noreferrer" target="_blank">Lauren Tan (@poteto)</a>; each Captain cites its own source</p>
-            </div>
-          </section>
-
-          <section id="catalog-section" aria-labelledby="catalog-title">
-            <h2 id="catalog-title" class="visually-hidden">Catalog</h2>
+        <div class="view split" id="view-captains" role="tabpanel" aria-labelledby="tab-captains">
+          <section class="list-pane" aria-label="Captains">
             <div class="toolbar" role="search" aria-label="Filter Captains">
-              <label class="input" for="search">
+              <label class="input search" for="search">
                 <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5 14 14"/></svg>
                 <span class="visually-hidden">Search Captains</span>
-                <input id="search" type="search" placeholder="Search Captains, skills, files" autocomplete="off" spellcheck="false">
+                <input id="search" type="search" placeholder="Search Captains, skills, files" autocomplete="off" spellcheck="false" aria-keyshortcuts="/">
+                <kbd class="kbd" aria-hidden="true">/</kbd>
               </label>
               <label class="visually-hidden" for="category">Category</label>
-              <select id="category" class="select">
-                <option value="">All categories</option>
+              <select id="category" class="select narrow-only">
+                <option value="all">All categories</option>
               </select>
-              <div class="meta">
-                <span id="result-count" class="tnum" aria-live="polite"></span>
-                <button type="button" id="clear-filters" class="btn ghost xs">Clear filters</button>
-              </div>
             </div>
-            <div class="catalog-wrap">
-              <div id="catalog" aria-label="Captains" aria-busy="false"></div>
+            <div class="list-scroll" id="list-scroll">
+              <div id="catalog" role="listbox" aria-label="Captains" aria-multiselectable="true" aria-describedby="list-help"></div>
+              <p id="list-help" class="visually-hidden">Up and Down move between Captains and open their files. Space selects. Shift with Up or Down selects a range. Control or Command A selects every shown Captain. Escape clears the selection. Right moves into the files</p>
               <div id="empty" class="empty" hidden>
                 <p class="line">No Captains match</p>
-                <p>Try another word or category, or clear the filters</p>
+                <p>Try another word or category</p>
+                <button type="button" id="clear-filters" class="btn ghost">Clear search</button>
               </div>
               <div class="empty catalog-loading">
                 <p class="line">Loading Captains</p>
@@ -75,55 +68,64 @@
               <noscript>
                 <div class="empty">
                   <p class="line">The catalog needs JavaScript</p>
-                  <p>Turn on JavaScript to browse Captains and preview the install prompt. The guide below still explains each step</p>
+                  <p>Turn on JavaScript to browse Captains. How install works still explains each step</p>
                 </div>
               </noscript>
             </div>
+
+            <div class="bulk-bar" id="bulk-bar" role="toolbar" aria-label="Selected Captains" hidden>
+              <span class="bulk-count tnum" id="selection-count">No Captains selected</span>
+              <button type="button" id="select-visible" class="btn ghost"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 8.5 5 11l4.5-5"/><path d="M8.5 11l.5.5 4.5-5"/></svg><span>Select shown</span></button>
+              <button type="button" id="copy-selected" class="btn ghost"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span>Copy prompt</span></button>
+              <button type="button" id="open-install" class="btn ghost"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h4.5l3 3v8h-7.5z"/><path d="M9 2.5v3h3"/><path d="M6.5 9h3M6.5 11h3"/></svg><span>Install prompt</span></button>
+              <button type="button" id="clear-selection" class="btn ghost icon" aria-label="Clear selection"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+            </div>
           </section>
 
-          <section class="section" id="install-guide" aria-labelledby="install-title">
-            <h2 id="install-title">How install works</h2>
+          <section class="inspector" id="inspector" aria-label="Captain files">
+            <div class="file-chrome">
+              <button type="button" class="btn ghost icon phone-back" id="back-to-list" aria-label="Back to Captains"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>
+              <p class="file-path" id="file-path"></p>
+              <span class="file-size tnum" id="file-size"></span>
+              <div class="segmented" id="preview-mode" role="group" aria-label="File view">
+                <button type="button" data-mode="preview" aria-pressed="true">Preview</button>
+                <button type="button" data-mode="source" aria-pressed="false">Source</button>
+              </div>
+              <button type="button" class="btn ghost icon" id="copy-file" aria-label="Copy file"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg></button>
+            </div>
+            <div class="inspector-body">
+              <div class="tree-pane">
+                <ul id="file-tree" class="tree" role="tree" aria-label="Files"></ul>
+              </div>
+              <article class="preview" id="preview" tabindex="0" aria-live="off" aria-label="File preview"></article>
+            </div>
+          </section>
+        </div>
+
+        <div class="view guide" id="view-guide" role="tabpanel" aria-labelledby="tab-guide" hidden>
+          <div class="doc">
+            <h2>How install works</h2>
             <p>Crew Library never installs anything. It builds a prompt you read, copy, and paste into Capy yourself, so any setup happens in your own account</p>
             <ol class="steps">
-              <li><strong>Select Captains</strong> with the checkbox on each row. Your selection stays while you search and filter</li>
-              <li><strong>Preview the install prompt</strong>, name the project the Captains should join or leave it blank for No project, then copy it</li>
+              <li><strong>Select Captains</strong> with the checkbox on each row, or Space on the focused row. Your selection stays while you search and filter</li>
+              <li><strong>Preview the install prompt</strong> from the selection bar, name the project the Captains should join or leave it blank for No project, then copy it</li>
               <li><strong>Paste it into a Capy thread</strong> in that project. The prompt asks the thread to create each Captain and write its AGENTS.md, CREW.md and skills into that Captain's Drive</li>
               <li><strong>Open each Captain's Drive</strong> and check the files before you give it work</li>
             </ol>
-            <p>A new Captain takes the project of the thread that creates it. For no project, start from a thread that actually has no project; a fresh project thread still inherits its project</p>
-            <p>Verified so far: in one live test, a newly created project Captain wrote and read its own AGENTS.md, CREW.md and skills with no crew. Creating several Captains from one pasted prompt has not been tested end to end, so confirm each Captain after the run</p>
-          </section>
-
-          <section class="section" id="drive-files" aria-labelledby="files-title">
-            <h2 id="files-title">What a Captain carries</h2>
-            <p>Every Captain keeps its rules in its own Drive. Each entry in this catalog shows these files in full</p>
+            <p class="muted">A new Captain takes the project of the thread that creates it. For no project, start from a thread that actually has no project; a fresh project thread still inherits its project</p>
+            <p class="muted">Verified so far: in one live test, a newly created project Captain wrote and read its own AGENTS.md, CREW.md and skills with no crew. Creating several Captains from one pasted prompt has not been tested end to end, so confirm each Captain after the run</p>
+            <h3>What a Captain carries</h3>
             <ul class="files-ref">
-              <li><code>AGENTS.md</code><span class="muted">The Captain's own rules: models, approvals, how it plans. Crew threads don't read it</span></li>
-              <li><code>CREW.md</code><span class="muted">Rules every crew thread reads on every turn</span></li>
-              <li><code>skills/</code><span class="muted">Procedures the Captain and its crew follow</span></li>
+              <li><code>AGENTS.md</code><span>The Captain's own rules: models, approvals, how it plans. Crew threads don't read it</span></li>
+              <li><code>CREW.md</code><span>Rules every crew thread reads on every turn</span></li>
+              <li><code>skills/</code><span>Procedures the Captain and its crew follow</span></li>
             </ul>
-          </section>
-
-          <footer class="foot" id="about">
-            <p>Crew Library is an independent community project. It is not made, reviewed, or endorsed by Capy, and Capy is a trademark of its owner. Templates credit their public sources on each Captain; inclusion does not mean the original author reviewed or endorses this adaptation</p>
-          </footer>
-        </div>
-
-        <div class="selection-bar" role="region" aria-label="Selection">
-          <p class="count"><span id="selection-count" class="tnum">No Captains selected</span></p>
-          <button type="button" id="clear-selection" class="btn ghost">Clear</button>
-          <button type="button" id="open-install" class="btn solid"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5h4.5l3 3v8h-7.5z"/><path d="M9 2.5v3h3"/><path d="M6.5 9h3M6.5 11h3"/></svg>Preview install prompt</button>
+            <h3 id="about">About and credit</h3>
+            <p id="attribution">Independent, unofficial catalog. Not affiliated with or endorsed by Capy, and Capy is a trademark of its owner. Templates are original adaptations of public profiles shared by <a href="https://x.com/poteto" rel="noopener noreferrer" target="_blank">Lauren Tan (@poteto)</a>; each Captain cites its own source, and inclusion does not mean the original author reviewed or endorses this adaptation</p>
+          </div>
         </div>
       </main>
     </div>
-
-    <dialog id="detail-dialog" aria-labelledby="detail-title" closedby="any">
-      <div class="dialog-head">
-        <h2 id="detail-title">Captain</h2>
-        <button type="button" id="close-detail" class="btn ghost icon" aria-label="Close"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
-      </div>
-      <div id="detail-content"></div>
-    </dialog>
 
     <dialog id="install-dialog" aria-labelledby="install-dialog-title" aria-describedby="install-dialog-desc" closedby="any">
       <div class="dialog-head">
@@ -145,10 +147,11 @@
       </div>
       <div class="dialog-foot">
         <p class="hint">Unofficial. Check each Captain's Drive after the run</p>
-        <button type="button" id="copy-prompt" class="btn accent"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>Copy prompt</button>
+        <button type="button" id="copy-prompt" class="btn accent"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span class="label">Copy prompt</span></button>
       </div>
     </dialog>
 
-    <div id="status" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div class="toast" id="toast" hidden aria-hidden="true"></div>
+    <div id="status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
   </body>
 </html>
