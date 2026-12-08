@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
+    <meta name="theme-color" content="#100e0c">
+    <meta name="description" content="An independent, community-made catalog of Captain templates for Capy, adapted from public Grok Bots by their creators. Read every file, pick a few, and copy one prompt you paste into Capy yourself.">
+    <title>Crew Library · Captain templates</title>
+    <link rel="preload" href="fonts/BebasNeue-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect width='120' height='120' rx='24' fill='%23fde4cc'/%3E%3Ccircle cx='32' cy='30' r='8' fill='%239a6440'/%3E%3Ccircle cx='88' cy='30' r='8' fill='%239a6440'/%3E%3Crect x='20' y='26' width='80' height='74' rx='24' fill='%239a6440'/%3E%3Crect x='30' y='58' width='60' height='38' rx='19' fill='%236e4529'/%3E%3Ccircle cx='40' cy='48' r='5' fill='%2324160e'/%3E%3Ccircle cx='80' cy='48' r='5' fill='%2324160e'/%3E%3C/svg%3E">
+    <link rel="stylesheet" href="styles.css">
+    <script defer src="catalog.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#catalog">Skip to Captains</a>
+
+    <main id="main">
+      <div class="view" id="view-index" data-view="index">
+        <header class="hero wrap">
+          <h1 class="display">Captain templates<br> for your crew</h1>
+          <p class="lede" id="lede">Captains adapted from public Grok Bots by their creators. Read every file, pick a few, and copy one prompt you paste into Capy yourself.</p>
+          <div class="finder" id="finder" role="search" aria-label="Find Captains">
+            <label class="search" for="search">
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+              <span class="visually-hidden">Search Captains</span>
+              <input id="search" type="search" autocomplete="off" spellcheck="false" placeholder="Search Captains or creators">
+              <kbd aria-hidden="true">/</kbd>
+            </label>
+            <label class="pick-category" for="category">
+              <span class="visually-hidden">Category</span>
+              <select id="category"><option value="all">All categories</option></select>
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+            </label>
+            <label class="pick-category pick-author" for="author" hidden>
+              <span class="visually-hidden">Creator</span>
+              <select id="author"><option value="all">All creators</option></select>
+              <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
+            </label>
+          </div>
+          <p class="hero-share"><a href="#/share">Built a Captain worth sharing? Share it</a></p>
+        </header>
+
+        <section class="block wrap" id="featured-block" aria-labelledby="featured-title">
+          <div class="block-head">
+            <h2 id="featured-title" class="heading">Featured</h2>
+          </div>
+          <ul class="featured" id="featured" role="list"></ul>
+        </section>
+
+        <section class="block wrap" id="catalog" aria-labelledby="catalog-title" tabindex="-1">
+          <div class="block-head">
+            <h2 id="catalog-title" class="heading">The rest of the crew</h2>
+            <p class="block-note tnum" id="result-count" aria-live="polite"></p>
+          </div>
+          <div class="groups" id="rows"></div>
+          <div class="empty" id="empty" hidden>
+            <p id="empty-text">No Captain matches that search.</p>
+            <button type="button" class="btn" id="clear-filters">Clear filters</button>
+          </div>
+        </section>
+
+        <section class="block wrap share-block" aria-labelledby="share-cta-title">
+          <div class="share-cta">
+            <div>
+              <h2 id="share-cta-title" class="heading">Share your Captain</h2>
+              <p>Copy one prompt into your own Capy thread. It cleans out anything personal, shows you the files for approval, then opens a public pull request. A maintainer reviews it before anything appears here.</p>
+            </div>
+            <a class="btn" href="#/share">Get the share prompt</a>
+          </div>
+        </section>
+
+        <section class="how" aria-labelledby="how-title">
+          <div class="wrap">
+            <div class="block-head">
+              <h2 id="how-title" class="heading">How install works</h2>
+            </div>
+            <ol class="steps" role="list">
+              <li><span class="step-n" aria-hidden="true">01</span><h3>Pick Captains</h3><p>Tick the box on any card. Your picks stay while you search, filter and open Captains.</p></li>
+              <li><span class="step-n" aria-hidden="true">02</span><h3>Read the prompt</h3><p>Review the one prompt for your picks, name a project or leave it blank for no project, then copy it.</p></li>
+              <li><span class="step-n" aria-hidden="true">03</span><h3>Paste into Capy</h3><p>Paste it into a thread yourself. It asks Capy to create each Captain and write its files, then check them.</p></li>
+            </ol>
+            <p class="fine left">Tested by hand: one new Captain wrote its own AGENTS.md, CREW.md and skill, then read them back. Creating several Captains from one paste is untested, so confirm each one after the run.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="view" id="view-captain" data-view="captain" hidden></div>
+
+      <div class="view" id="view-install" data-view="install" hidden>
+        <div class="wrap narrow">
+          <p class="crumbs"><a class="back" href="#/"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4 6 8l4 4"/></svg>All Captains</a></p>
+          <p class="eyebrow">Install prompt</p>
+          <h1 class="display sm" id="install-title" tabindex="-1">Your crew</h1>
+          <p class="lede left">One prompt for every Captain you picked. Copy it and paste it into a Capy thread yourself. Nothing is installed from here.</p>
+          <div id="install-empty" class="empty boxed" hidden>
+            <p>No Captains selected yet.</p>
+            <a class="btn primary" href="#/">Browse Captains</a>
+          </div>
+          <div id="install-body">
+            <ul class="picked" id="picked" role="list" aria-label="Selected Captains"></ul>
+            <div class="field">
+              <label for="project">Project name <span class="muted">(optional)</span></label>
+              <input id="project" type="text" autocomplete="off" spellcheck="false" placeholder="No project" aria-describedby="project-help">
+              <p class="help" id="project-help">Blank writes "no project" into the prompt. A new Captain takes the project of the thread that creates it, so paste into a thread in that project.</p>
+            </div>
+            <div class="field">
+              <div class="field-head">
+                <label for="install-prompt">Prompt</label>
+                <span class="help tnum" id="prompt-size"></span>
+              </div>
+              <textarea id="install-prompt" readonly rows="14" spellcheck="false"></textarea>
+            </div>
+            <div class="install-actions">
+              <button type="button" class="btn primary" id="copy-prompt"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span>Copy install prompt</span></button>
+              <p class="help">Read it before pasting. It creates Captains and writes their Drive files, nothing else.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="view" id="view-share" data-view="share" hidden>
+        <div class="wrap narrow">
+          <p class="crumbs"><a class="back" href="#/"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4 6 8l4 4"/></svg>All Captains</a></p>
+          <p class="eyebrow">Share a Captain</p>
+          <h1 class="display sm" id="share-title" tabindex="-1">Share your Captain</h1>
+          <p class="lede left">Paste this prompt into a Capy thread that can read the Captain you want to share. It does the careful parts for you and asks before anything leaves your thread.</p>
+          <ol class="share-steps" role="list">
+            <li><span class="step-n" aria-hidden="true">01</span><span>Reads its AGENTS.md, CREW.md and one skill.</span></li>
+            <li><span class="step-n" aria-hidden="true">02</span><span>Removes names, emails, companies, repos, private URLs, tokens and customer data.</span></li>
+            <li><span class="step-n" aria-hidden="true">03</span><span>Shows you the cleaned files and waits for your yes.</span></li>
+            <li><span class="step-n" aria-hidden="true">04</span><span>Opens a pull request adding one catalog entry, or hands you the entry to submit.</span></li>
+          </ol>
+          <div class="field">
+            <label for="share-captain">Captain name <span class="muted">(optional)</span></label>
+            <input id="share-captain" type="text" autocomplete="off" spellcheck="false" placeholder="Ask me which one" aria-describedby="share-captain-help">
+            <p class="help" id="share-captain-help">Blank means the thread asks you which Captain to share.</p>
+          </div>
+          <div class="field">
+            <div class="field-head">
+              <label for="share-prompt">Share prompt</label>
+              <span class="help tnum" id="share-size"></span>
+            </div>
+            <textarea id="share-prompt" readonly rows="14" spellcheck="false"></textarea>
+          </div>
+          <div class="install-actions">
+            <button type="button" class="btn primary" id="copy-share"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span>Copy share prompt</span></button>
+            <p class="help">Submissions are public pull requests to <a href="https://github.com/udit19199/capy-doctor" rel="noopener noreferrer" target="_blank">udit19199/capy-doctor</a>. A maintainer reviews every one before it appears here, and nothing installs automatically.</p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap foot-grid">
+        <div>
+          <p class="foot-title">Crew Library</p>
+          <p id="attribution">Unofficial community catalog. Not affiliated with Capy or xAI. Captains adapt public Grok Bots and credit their creators; inspired by <a href="https://x.com/poteto" rel="noopener noreferrer" target="_blank">Lauren Tan (@poteto)</a>.</p>
+          <p><a href="#/share">Share your Captain</a></p>
+        </div>
+        <div>
+          <p class="foot-title">Sources</p>
+          <p>Public bot pages on the <a href="https://grok.com/marketplace" rel="noopener noreferrer" target="_blank">Grok Bot Marketplace</a> and <a href="https://x.ai" rel="noopener noreferrer" target="_blank">x.ai</a>; each Captain links its own.</p>
+          <p>Type: Bebas Neue and DM Mono, SIL Open Font License.</p>
+        </div>
+      </div>
+    </footer>
+
+    <div class="tray" id="tray" hidden>
+      <div class="tray-inner" role="region" aria-label="Selection">
+        <span class="tray-faces" id="tray-faces" aria-hidden="true"></span>
+        <span class="tray-count tnum" id="tray-count"></span>
+        <button type="button" class="tray-link" id="tray-clear">Clear</button>
+        <span class="tray-spacer"></span>
+        <a class="btn ghost" id="tray-review" href="#/install">Review prompt</a>
+        <button type="button" class="btn invert" id="tray-copy">Copy prompt</button>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" hidden aria-hidden="true"></div>
+    <div id="status" class="visually-hidden" role="status" aria-live="polite" aria-atomic="true"></div>
+  </body>
+</html>
