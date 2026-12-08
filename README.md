@@ -1,50 +1,148 @@
 # capy-doctor
 
-capy-doctor is a planned open-source CLI and GitHub Action that validates `.capy/setup.json` before a bad Capy environment setup change merges.
+capy-doctor is an independent static validator for the Capy environment setup a repository commits to `.capy/setup.json`. It runs locally and is meant to gate pull requests so a bad setup change fails before it merges and activates.
 
-It is not built yet. This repository currently contains the product brief and the intended public design.
+This repository is an early Rust scaffold, not v1. It checks the setup file's JSON syntax, that the root is a JSON object, `format_version`, and unknown top-level keys. It never executes setup commands and never uses the network.
 
-## Why
+## What works today
 
-Capy lets a repository commit its environment setup as `.capy/setup.json`. That makes setup reviewable in pull requests, but Capy only activates the file after it reaches the configured branch. A bad setup change can look fine in a PR and only fail after merge, when later cloud machines pay for it.
+- Finds `.capy/setup.json` from a repository root or accepts the file path directly, provided the file is a regular UTF-8 file of at most 1 MiB and neither `.capy` nor `.capy/setup.json` is a symlink.
+- Reports invalid JSON (`CD-JSON-001`) with a one-based line and column.
+- Reports a non-object JSON root (`CD-SCHEMA-003`) as an error.
+- Reports a missing `format_version` (`CD-SCHEMA-001`) as a warning and keeps checking; it does not synthesize a version, so a run with no other findings exits `0`.
+- Reports a present `format_version` that is not the integer `1` (`CD-SCHEMA-002`) as an error.
+- Reports unknown top-level keys (`CD-SCHEMA-004`) as a warning, or as an error under `--strict`.
+- Prints text, JSON, or GitHub Actions annotation output.
+- Uses the documented exit codes.
 
-The goal is a small static checker that runs locally and in CI:
+Everything else in [BRIEF.md](BRIEF.md) — the rest of the check catalog, repository scanning, lifecycle heuristics, the GitHub Action, and release packaging — is roadmap, not implemented yet.
+
+## Usage
+
+From a checkout:
 
 ```bash
-npx capy-doctor .
+cargo run -- .
 ```
 
-Planned GitHub Action:
+The scaffold is not distributed yet, so there is no install step. A release build produces the same CLI:
 
-```yaml
-- uses: actions/checkout@v5
-- uses: udit19199/capy-doctor@v1
-  with:
-    path: .
-    fail-on: error
+```bash
+cargo build --release
+./target/release/capy-doctor .
 ```
 
-## Planned checks
+Validate a direct setup file path:
 
-The first version is planned to catch:
+```bash
+cargo run -- .capy/setup.json
+```
 
-- malformed or unsupported setup files
-- timeouts outside Capy's documented ranges
-- invalid, duplicate, or Capy-reserved ports
-- install, build, or migration work placed in `startup`
-- dev servers that do not declare their readiness port
-- `nohup`, backgrounded servers, and manual readiness polling
-- package-manager mismatches
-- referenced scripts or package scripts that do not exist
-- secret-looking values committed into setup
-- setup work repeated in the wrong lifecycle phase
+Machine-readable output:
 
-## What it will not do
+```bash
+cargo run -- . --format json
+```
 
-The first version will not execute setup commands, call the Capy API, repair files automatically, use an LLM, score general agent readiness, or validate Cursor, Copilot, or devcontainer setup formats.
+GitHub Actions annotations:
 
-## Status
+```bash
+cargo run -- . --format github
+```
 
-Nothing here is working software yet. The exact product brief is in [BRIEF.md](BRIEF.md).
+Fail when the setup file is missing, treat warnings as failures, or reject unknown keys:
+
+```bash
+cargo run -- . --require-setup
+cargo run -- . --fail-on warning
+cargo run -- . --strict
+```
+
+## CLI contract
+
+| Argument | Meaning | Default |
+|---|---|---|
+| `path` | repository root, or the path to `.capy/setup.json` | `.` |
+| `--format text\|json\|github` | output format | `text` |
+| `--fail-on error\|warning\|info` | minimum severity that fails the run | `error` |
+| `--require-setup` | a missing `.capy/setup.json` is a failure | off |
+| `--strict` | unknown top-level keys become errors | off |
+
+Passing anything other than a repository root or a path to `.capy/setup.json` beneath it is an operational failure. So is a setup file that is not a regular UTF-8 file, exceeds 1 MiB, or is reached through a symlinked `.capy/setup.json` or `.capy` directory.
+
+## Exit codes
+
+| Code | Meaning |
+|---:|---|
+| `0` | nothing at or above the `--fail-on` threshold; also a missing setup file unless `--require-setup` is set |
+| `1` | findings at or above the `--fail-on` threshold |
+| `2` | operational failure: bad path, refused or unreadable input, invalid CLI usage, or internal error |
+
+Invalid JSON is a validation error, so it exits `1`, not `2`.
+
+## Output formats
+
+`text` prints one finding per line with its rule ID.
+
+`json` prints a single envelope on stdout:
+
+```json
+{
+  "setupFound": true,
+  "findings": [
+    {
+      "ruleId": "CD-SCHEMA-001",
+      "severity": "warning",
+      "message": "format_version is missing",
+      "file": ".capy/setup.json",
+      "line": 1,
+      "column": 1
+    }
+  ]
+}
+```
+
+`setupFound` reports whether the target setup file exists. Each finding carries `ruleId`, a lowercase `severity` (`error`, `warning`, or `info`), a `message`, and a `file`, plus `line` and `column` when a location is known.
+
+`github` prints workflow annotations that GitHub renders on the pull request:
+
+```text
+::warning file=.capy/setup.json,line=1,col=1::format_version is missing
+```
+
+## Checks implemented
+
+| Rule | Severity | What it checks |
+|---|---|---|
+| `CD-SETUP-001` | error | `--require-setup` was given but `.capy/setup.json` is missing |
+| `CD-JSON-001` | error | `.capy/setup.json` is not valid JSON |
+| `CD-SCHEMA-001` | warning | top-level `format_version` is missing; the validator warns and does not synthesize a version |
+| `CD-SCHEMA-002` | error | `format_version` is present but is not the integer `1` |
+| `CD-SCHEMA-003` | error | the JSON root is not an object |
+| `CD-SCHEMA-004` | warning (`error` with `--strict`) | unknown top-level keys |
+
+Warnings and info findings do not fail the run unless `--fail-on` says they should.
+
+## Safety
+
+Validation reads the target setup file only. It does not execute setup commands, start servers, install packages, read repository scripts, call the Capy or GitHub APIs, use tokens, or send anything over the network. Nothing is uploaded and there is no telemetry.
+
+The input checks are a guard against files that cannot be reviewed or trusted to parse, not a security boundary: the repository is read without locking or snapshotting, so a file changed while the validator runs is not detected.
+
+## Development
+
+Requires a stable Rust toolchain. The crate uses edition 2024.
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
+```
+
+CI runs the same three commands on Ubuntu with read-only repository permissions. Integration tests in `tests/cli.rs` exercise the CLI contract against fixtures created in temporary directories; they need no network and leave the repository untouched.
+
+## Status and roadmap
+
+Only the thin subset above is implemented. The exact product brief and the planned v1 slices are in [BRIEF.md](BRIEF.md), which remains the roadmap: the rest of the static structural checks, a bounded repository scanner, lifecycle heuristics, GitHub Action packaging, and a release are still to come.
 
 capy-doctor is an independent community project. It is not affiliated with, endorsed by, or maintained by Capy.

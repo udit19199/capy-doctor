@@ -1,6 +1,6 @@
 # capy-doctor product brief
 
-Status: product brief only. capy-doctor is not built yet.
+Status: roadmap. A Rust scaffold implements a thin subset (see [README.md](README.md)); the rest of this brief is planned.
 
 Date: 8 December 2026
 
@@ -162,38 +162,40 @@ Not for:
 
 ### Local CLI
 
+The scaffold has no published distribution yet; from a checkout the examples run as `cargo run -- .`, `cargo run -- . --format json`, and so on.
+
 ```bash
-npx capy-doctor .
+capy-doctor .
 ```
 
 Machine-readable output:
 
 ```bash
-npx capy-doctor . --format json
+capy-doctor . --format json
 ```
 
 GitHub annotation format:
 
 ```bash
-npx capy-doctor . --format github
+capy-doctor . --format github
 ```
 
 Require a committed setup file:
 
 ```bash
-npx capy-doctor . --require-setup
+capy-doctor . --require-setup
 ```
 
 Treat warnings as failing:
 
 ```bash
-npx capy-doctor . --fail-on warning
+capy-doctor . --fail-on warning
 ```
 
 Strict mode for unknown fields:
 
 ```bash
-npx capy-doctor . --strict
+capy-doctor . --strict
 ```
 
 ### Inputs
@@ -201,7 +203,7 @@ npx capy-doctor . --strict
 | Input | Meaning | Default |
 |---|---|---|
 | path | repository root or direct path to `.capy/setup.json` | `.` |
-| `--format text\|json\|github` | output format | `text`, or `github` in the action |
+| `--format text\|json\|github` | output format | `text` |
 | `--fail-on error\|warning\|info` | minimum severity that fails | `error` |
 | `--require-setup` | missing `.capy/setup.json` fails | false |
 | `--strict` | unknown fields become errors | false |
@@ -213,6 +215,8 @@ No config file in v1.
 The tool should stay narrow. Most heuristic findings are warnings or info and do not fail by default, so users do not need rule suppression yet. If real usage proves suppression is necessary, add `--ignore RULE_ID` or a small config file later.
 
 ### GitHub Action
+
+Planned, not implemented in the scaffold or released.
 
 ```yaml
 name: capy-setup
@@ -353,10 +357,9 @@ Machine size is explicitly out because Capy says machine size stays in the app a
 
 ### Runtime
 
-- TypeScript
-- Node.js 24
-- npm package and GitHub Action in the same repository
-- action uses `runs.using: node24`
+- Rust, edition 2024, compiled to a single native binary
+- CLI and later GitHub Action from the same repository
+- action packaging and distribution channels are undecided; that work belongs to the release slice
 
 ### Implementation shape
 
@@ -372,31 +375,26 @@ read setup file
 → choose exit code
 ```
 
-Internal finding shape:
+Internal finding shape, as emitted in JSON output:
 
-```ts
+```json
 {
-  ruleId: string
-  severity: "error" | "warning" | "info"
-  message: string
-  help?: string
-  file?: string
-  line?: number
-  column?: number
+  "ruleId": "CD-SCHEMA-001",
+  "severity": "warning",
+  "message": "format_version is missing",
+  "file": ".capy/setup.json",
+  "line": 1,
+  "column": 1
 }
 ```
 
 ### Dependencies
 
-Keep runtime dependencies minimal.
+Keep dependencies minimal.
 
-Recommended:
+The scaffold uses `clap` with derive for argument parsing and `serde`/`serde_json` for parsing and output. Tests are Rust integration tests using the standard library for temporary directories.
 
-- `jsonc-parser` for JSON positions;
-- built-in `node:util.parseArgs` for CLI flags;
-- Vitest for tests.
-
-Do not use Ajv as the main source of truth until an official schema exists. The v1 rules need custom severities and tolerant docs-derived validation, so a small hand-written schema layer is clearer.
+Do not adopt a JSON Schema validator as the main source of truth until an official schema exists. The v1 rules need custom severities and tolerant docs-derived validation, so a small hand-written schema layer is clearer.
 
 ### Schema source
 
@@ -436,7 +434,7 @@ It must not crawl the entire repository.
 - no reading outside the target repository root;
 - no following symlinks outside the root.
 
-Installation through `npx` or GitHub Actions uses network at install or action-resolution time, but validation itself does not.
+Acquiring or building the tool may use the network; validation itself does not.
 
 ### Multi-repository behavior
 
@@ -499,7 +497,7 @@ Do not overclaim that nobody could build this. agnix or agent-lint could add Cap
 
 The public name is `capy-doctor`.
 
-This name is clear, and the npm package name appeared unclaimed on 8 December 2026. The risk is that Capy's terms restrict use of its name, and unrelated projects already use `capy doctor` or doctor-style subcommands. The maintainer has chosen the clearer name anyway.
+This name is clear. The risk is that Capy's terms restrict use of its name, and unrelated projects already use `capy doctor` or doctor-style subcommands. The maintainer has chosen the clearer name anyway. Distribution and package registries are not chosen yet.
 
 Positioning must stay explicit:
 
@@ -640,11 +638,10 @@ Proof: heuristic fixtures produce intended warning or info, valid fixtures stay 
 
 Proof: action output appears as file annotations in a test pull request.
 
-### Slice 6: GitHub Action and package release
+### Slice 6: GitHub Action and release
 
-- bundled action `dist`
 - `action.yml`
-- npm package metadata
+- packaging the binary for the action environment
 - versioning and release workflow
 
 Proof: a separate test repository consumes `uses: ...@v1`.
@@ -700,6 +697,8 @@ That is reusable, technical, and evidence-based.
 ## 13. Open questions
 
 No product-direction questions remain before implementation.
+
+Settled since the research: the implementation is Rust (edition 2024), replacing the original TypeScript and Node.js proposal. Distribution channels remain undecided.
 
 The remaining questions are implementation questions that evidence should settle:
 
