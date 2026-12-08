@@ -1385,6 +1385,9 @@
       var text = buildContributionPrompt({ captain: $('share-captain').value, categories: getCategories(entries) });
       $('share-prompt').value = text;
       $('share-size').textContent = formatBytes(byteLength(text)) + ' · ' + text.split('\n').length + ' lines';
+      var who = $('share-captain').value.trim();
+      $('share-mock-name').textContent = who || 'ask me';
+      if (!$('share-avatar').firstChild) $('share-avatar').innerHTML = avatarSvg({ id: 'you', category: '' }, 3);
     }
 
     function whereToPaste() {
@@ -1591,17 +1594,20 @@
     $('copy-prompt').addEventListener('click', function () { copyPrompt(selectedEntries()); });
     projectEl.addEventListener('input', renderInstall);
     $('share-captain').addEventListener('input', renderShare);
-    $('copy-share').addEventListener('click', function () {
+    function copyShare() {
       var text = $('share-prompt').value;
       copyText(text, function (ok) {
         if (ok) toast('Share prompt copied', 'Paste it into a Capy thread that can read your Captain');
         else {
+          $('share-details').open = true;
           $('share-prompt').focus();
           $('share-prompt').select();
           toast('Copy was blocked', 'The prompt is selected. Press Ctrl or Cmd C');
         }
       });
-    });
+    }
+    $('copy-share').addEventListener('click', copyShare);
+    $('copy-share-foot').addEventListener('click', copyShare);
 
     doc.addEventListener('keydown', function (event) {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;

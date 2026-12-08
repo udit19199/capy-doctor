@@ -541,3 +541,23 @@ test('CONTRIBUTING.md carries the same share prompt as the site', () => {
 test('the share route opens the share view', () => {
   assert.deepEqual(parseRoute('#/share'), { view: 'share' });
 });
+
+test('the share view shows four decorative step mocks, titled cards, and a collapsed prompt', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  const start = html.indexOf('id="view-share"');
+  const view = html.slice(start, html.indexOf('</main>', start));
+  assert.ok(start > 0);
+  const cards = view.match(/<li class="share-card">/g) || [];
+  assert.equal(cards.length, 4);
+  assert.equal((view.match(/class="mock" aria-hidden="true"/g) || []).length, 4);
+  const titles = [...view.matchAll(/<h2 class="share-card-title">([^<]+)<\/h2>/g)].map((m) => m[1]);
+  assert.deepEqual(titles, ['Paste', 'Clean', 'Approve', 'Pull request']);
+  assert.match(view, /<h1[^>]*id="share-title"[^>]*>Share your Captain<\/h1>/);
+  assert.match(view, /id="copy-share"/);
+  assert.match(view, /id="copy-share-foot"/);
+  assert.match(view, /<label for="share-captain">/);
+  assert.match(view, /<label for="share-prompt"/);
+  assert.match(view, /<details class="share-prompt-box" id="share-details">[\s\S]*<textarea id="share-prompt" readonly/);
+  assert.doesNotMatch(view, /<details[^>]* open/);
+  assert.match(view, /Nothing installs\./);
+});

@@ -64,7 +64,7 @@ The Engineering templates (`samwise`, `tinkabot`, `Engineering Lead`) do need a 
 Capy and Grok Bot are different products, so some roles lose a capability in the move. Each SKILL.md ends with a `Known gaps` or `Boundaries` note where that applies.
 
 - **Draft-only by design.** dr eggbot and dr eggbot v2 could create a live bot through Grok Bot's CreateAgent. Both adaptations draft files and stop, and that is a product decision rather than a gap in Capy: Capy does have a public endpoint that creates a Captain, and the crew still leaves creation and installation to you so nothing lands in your Drive unreviewed.
-- **Routines.** The originals trigger themselves on a schedule — dr eggbot v2, stank, porshe, and Engineering Lead all do. Every template here is manual. Capy automations exist, but scheduling an agent to act without a person is outside this library's safety scope, and `stank` says plainly that it is worth less without its wake.
+- **Routines.** The originals trigger themselves on a schedule — dr eggbot v2, stank, porshe, and Engineering Lead all do. Every template runs when you ask. You can choose to add a Capy automation yourself; the templates never schedule themselves, and anything external still waits for your yes.
 - **Watching a platform.** tibot watched X and could block accounts; 떡이 read recent posts through web or X search. Both adaptations take pasted text, never log in, never scrape, never use an API key, and never act on an account.
 - **Inbox access.** loom gathered context across Gmail threads and could host a webhook inbox UI. The adaptation takes pasted excerpts and never connects to mail.
 - **Money.** porshe scanned an inbox for collectible money; the adaptation works from redacted ranges you paste and never sends, invoices, or moves money. foreman never files invoices, taxes, or payroll and never connects an accounting account.
@@ -78,7 +78,7 @@ If a role does not translate at all, the template says so instead of promising t
 
 ## Safety rules shared by every template
 
-- Runs are manual. No unattended or scheduled work.
+- Runs start when you ask. No template schedules itself; a Capy automation is your opt-in choice.
 - Draft only. No sending, posting, merging, publishing, deploying, or purchasing without explicit approval in the thread that asked.
 - Personal templates work from data you paste. No account logins, no scraping, no evasion, no API keys, and no retention beyond the report.
 - Credentials and secrets are never requested, stored, or written into a report. `bond` asks for redacted input and discards anything that arrives unredacted.
