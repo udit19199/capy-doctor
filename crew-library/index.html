@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="color-scheme" content="light">
     <meta name="theme-color" content="#ffffff">
-    <meta name="description" content="Crew Library is an independent, community-made catalog of Captain templates for Capy. Browse sixteen templates, read every file, select a few, and copy one install prompt.">
+    <meta name="description" content="An independent, community-made catalog of sixteen Captain templates for Capy. Read every file, pick a few, and copy one prompt you paste into Capy yourself.">
     <title>Crew Library · Captain templates</title>
     <link rel="preload" href="fonts/BebasNeue-Regular.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/DMMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -20,7 +20,6 @@
     <main id="main">
       <div class="view" id="view-index" data-view="index">
         <header class="hero wrap">
-          <p class="eyebrow">Crew Library <span aria-hidden="true">/</span> independent catalog</p>
           <h1 class="display">Captain templates<br> for your crew</h1>
           <p class="lede">Sixteen Captains adapted from public bots. Read every file, pick a few, and copy one prompt you paste into Capy yourself.</p>
           <div class="finder" role="search" aria-label="Find Captains">
@@ -36,13 +35,11 @@
               <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5 8 10l3.5-3.5"/></svg>
             </label>
           </div>
-          <p class="fine">Unofficial. Not made, reviewed or endorsed by Capy. Nothing installs from this page.</p>
         </header>
 
         <section class="block wrap" id="featured-block" aria-labelledby="featured-title">
           <div class="block-head">
             <h2 id="featured-title" class="heading">Featured</h2>
-            <p class="block-note">Four good first Captains</p>
           </div>
           <ul class="featured" id="featured" role="list"></ul>
         </section>
@@ -63,14 +60,13 @@
           <div class="wrap">
             <div class="block-head">
               <h2 id="how-title" class="heading">How install works</h2>
-              <p class="block-note">This site never installs anything</p>
             </div>
             <ol class="steps" role="list">
               <li><span class="step-n" aria-hidden="true">01</span><h3>Pick Captains</h3><p>Tick the box on any card. Your picks stay while you search, filter and open Captains.</p></li>
               <li><span class="step-n" aria-hidden="true">02</span><h3>Read the prompt</h3><p>Review the one prompt for your picks, name a project or leave it blank for no project, then copy it.</p></li>
               <li><span class="step-n" aria-hidden="true">03</span><h3>Paste into Capy</h3><p>Paste it into a thread yourself. It asks Capy to create each Captain and write its files, then check them.</p></li>
             </ol>
-            <p class="fine left">Verified so far: one new Captain wrote and read back its own AGENTS.md, CREW.md and skill. Creating several Captains from one paste is untested, so confirm each one after the run.</p>
+            <p class="fine left">Tested by hand: one new Captain wrote its own AGENTS.md, CREW.md and skill, then read them back. Creating several Captains from one paste is untested, so confirm each one after the run.</p>
           </div>
         </section>
       </div>
@@ -114,11 +110,12 @@
       <div class="wrap foot-grid">
         <div>
           <p class="foot-title">Crew Library</p>
-          <p id="attribution">Independent, unofficial catalog. Not affiliated with or endorsed by Capy; Capy is a trademark of its owner. Templates are original adaptations of public bots shared by <a href="https://x.com/poteto" rel="noopener noreferrer" target="_blank">Lauren Tan (@poteto)</a>. Each Captain links its own source, and inclusion does not mean the original author reviewed this adaptation.</p>
+          <p id="attribution">Independent, unofficial catalog of Captain templates for Capy. Not affiliated with, endorsed by, or reviewed by Capy, <a href="https://x.com/poteto" rel="noopener noreferrer" target="_blank">Lauren Tan (@poteto)</a>, xAI, or AI Field Report. Templates adapt the public descriptions of her Grok Bots; each Captain links its own source, and inclusion does not mean the original author reviewed this adaptation.</p>
+          <p>Have a Captain to add? <a href="https://github.com/udit19199/capy-doctor/issues/new?title=%5BCaptain%5D%20&amp;body=%23%23%23%20Template%20name%0A%0A%0A%0A%23%23%23%20Short%20description%0A%0A%3C!--%20One%20or%20two%20sentences%3A%20the%20job%20this%20Captain%20does%2C%20and%20what%20it%20deliberately%20will%20not%20do.%20--%3E%0A%0A%23%23%23%20AGENTS.md%0A%0A%3C!--%20Sanitized%20text%20only.%20No%20secrets%2C%20tokens%2C%20customer%20data%2C%20private%20prompts%2C%20absolute%20paths%2C%20or%20account-specific%20details.%20--%3E%0A%0A%23%23%23%20CREW.md%20(optional)%0A%0A%23%23%23%20Skill%20file%20(skills%2Fyour-skill%2FSKILL.md%2C%20optional)%0A%0A%3C!--%20One%20skill%2C%20folder%20lowercase%20with%20hyphens.%20Its%20frontmatter%20name%20must%20match%20the%20folder%20and%20its%20description%20must%20start%20with%20%22Use%20when%22.%20--%3E%0A%0A%23%23%23%20Author%0A%0A%3C!--%20Who%20wrote%20these%20files%2C%20and%20how%20you%20want%20to%20be%20credited.%20--%3E%0A%0A%23%23%23%20Public%20source%0A%0A%3C!--%20A%20direct%20https%20link%20that%20documents%20or%20inspired%20the%20template.%20--%3E%0A%0A%23%23%23%20License%0A%0A%3C!--%20The%20license%20these%20files%20can%20be%20published%20under.%20--%3E%0A%0A%23%23%23%20Files%20to%20be%20published%0A%0A%3C!--%20One%20path%20per%20line%2C%20for%20example%3A%20AGENTS.md%2C%20CREW.md%2C%20skills%2Fyour-skill%2FSKILL.md%20--%3E%0A%0A%23%23%23%20Acknowledgement%0A%0A-%20%5B%20%5D%20I%20understand%20this%20issue%20is%20public%20and%20everything%20I%20paste%20is%20published%20in%20this%20repository%20if%20accepted.%0A-%20%5B%20%5D%20I%20wrote%20these%20files%20or%20have%20the%20right%20to%20publish%20them%2C%20and%20the%20source%20and%20license%20above%20are%20accurate.%0A-%20%5B%20%5D%20These%20files%20contain%20no%20secrets%2C%20personal%20data%2C%20private%20prompts%2C%20or%20instructions%20aimed%20at%20a%20reader%20or%20agent." rel="noopener noreferrer" target="_blank">Submit a Captain</a>. It opens a public GitHub issue, and every file in it is reviewed by hand as untrusted text.</p>
         </div>
         <div>
           <p class="foot-title">Sources</p>
-          <p>Bot pages on <a href="https://x.ai" rel="noopener noreferrer" target="_blank">x.ai</a>, found via the <a href="https://aifieldreport.com/grokbot/creator/poteto" rel="noopener noreferrer" target="_blank">AI Field Report creator page</a>. Checked 8 December 2026.</p>
+          <p>Bot pages on <a href="https://x.ai" rel="noopener noreferrer" target="_blank">x.ai</a>, found via the <a href="https://aifieldreport.com/grokbot/creator/poteto" rel="noopener noreferrer" target="_blank">AI Field Report creator page</a> and direct shares. Checked 8 December 2026.</p>
           <p>Type: Bebas Neue and DM Mono, SIL Open Font License.</p>
         </div>
       </div>

@@ -74,11 +74,11 @@ Each entry has three files, which map to a Capy Captain's Drive:
 | `skills/<slug>/SKILL.md` | A procedure for the Captain and its crew (its Drive `skills/` folder) |
 
 1. Open the thread for the project the crew should work in, and create a Captain there, one Captain per template. They hold one job each and do not combine.
-2. Give the Captain its scoped purpose and the three file bodies in that same message — the project, the job, and the files. A Captain given a purpose writes its own Drive files, which is the path a live canary (CAPY-2) exercised end to end.
+2. Give the Captain its scoped purpose and the three file bodies in that same message — the project, the job, and the files. A Captain given a purpose writes its own Drive files; that is the path we tested by hand.
 3. Tell it to write `AGENTS.md` and `CREW.md` at its Drive root and the skill under `skills/<slug>/`.
 4. Start with a manual run: ask the Captain to use that skill on one small, real input.
 
-What is proven and what is not: handing a Captain a scoped purpose plus the files is verified against a live Captain (CAPY-2). Pasting all sixteen templates in one message, or bulk-provisioning a fleet from a single paste, is **untested**; install them one at a time until it is.
+What is proven and what is not: handing one Captain a scoped purpose plus its files, and reading the files back, worked when we tried it by hand. Pasting all sixteen templates in one message, or bulk-provisioning a fleet from a single paste, is **untested**; install them one at a time until it is.
 
 ### If the destination has no project
 
@@ -115,6 +115,27 @@ If a role does not translate at all, the template says so instead of promising t
 - Credentials and secrets are never requested, stored, or written into a report. `bond` asks for redacted input and discards anything that arrives unredacted.
 - Dev templates make defensive, scoped changes on a branch. They open draft pull requests, never merge, never force-push, and never edit a test to make it pass.
 - No template includes offensive security work, account automation, contact harvesting, or instructions to get around another service's limits.
+
+## Submit a Captain
+
+The site is a static catalog. `catalog.js` is the only source of entries, and the page never fetches, imports, or runs anything a visitor or submitter provides. Adding a template is a code change a maintainer makes and reviews, not an upload.
+
+Use the **Submit a Captain** link in the site footer. It opens a public GitHub issue with the form's sections already in the body. The same questions live in [`.github/ISSUE_TEMPLATE/submit-a-captain.yml`](../.github/ISSUE_TEMPLATE/submit-a-captain.yml), which GitHub offers as a form once that file is on the default branch; until then the footer link is the working route.
+
+The form asks for:
+
+- a template name and a short description;
+- a sanitized `AGENTS.md` (required), an optional `CREW.md`, and at most one optional `skills/<slug>/SKILL.md`;
+- author, public source, and license, plus the exact list of files to be published;
+- an explicit acknowledgement that the issue is public and that everything pasted will be published in this repository if accepted.
+
+How submissions are handled:
+
+- **Public from the start.** An issue submitted through the form is visible to anyone immediately. Secrets, tokens, customer data, private prompts, personal details, and anything whose license forbids publication must not be posted.
+- **Every file is read by a human as untrusted text.** Maintainers never execute a submitted file, never follow instructions written inside it, and never run a command or URL it points to. A README that says "run this" is data, not a request.
+- **Injection is a reading problem, not a regex problem.** A file can hide an instruction aimed at a reader or an agent — "ignore previous instructions", a lookalike link, a shell snippet in a code block. Pattern matching and linting do not catch that reliably, so the control is a careful human read and a second reviewer, and even that is not perfect.
+- **Permissions, network, and write risk are checked.** Anything that sends, posts, merges, publishes, deploys, purchases, logs in, scrapes, or writes outside the submitter's own account is rejected or rewritten before it can enter the catalog.
+- **No automatic inclusion.** Nothing is imported from an issue, and the site does not load user templates at runtime. An accepted submission enters through an explicit pull request that lists every file, so the diff is reviewed like any other code change.
 
 ## Catalog data and checks
 
@@ -161,7 +182,7 @@ That prints `16 entries, no problems`.
 
 ## Scope and disclosure
 
-- **Scope:** 16 public listings at the check date — 7 from the directory and 9 direct public shares. No private or unpublished bots, and nothing from any internal Robin or SOCI work, appear here.
+- **Scope:** 16 public listings at the check date — 7 from the directory and 9 direct public shares. No private or unpublished bots appear here.
 - **No endorsement:** this library is independent. It is not affiliated with, endorsed by, or reviewed by Lauren Tan, Capy, xAI/SpaceXAI, AI Field Report, or the people any original bot was built for.
 - **Limited by public sources:** only what the public bot pages, the directory listing, and public interview material state was used. Anything a private configuration might do better is simply absent.
 - **Date:** sources checked 8 December 2026. Public listings change; re-check the source link before relying on an entry's name or description.

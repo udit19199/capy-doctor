@@ -21,13 +21,20 @@
 }
 
 :root {
-  --ink: #000;
-  --paper: #fff;
-  --mist: #f5f5f5;
-  --line: #e5e5e5;
-  --body: #3d3d3d;
-  --soft: #6b6b6b;
-  --hush: #888;
+  color-scheme: dark;
+  --ink: #f4ede3;
+  --paper: #181513;
+  --mist: #231f1b;
+  --line: #2a2521;
+  --body: #d6cdc1;
+  --soft: #a89e91;
+  --hush: #8c8277;
+  --bg: #100e0c;
+  --sunk: #0b0a08;
+  --edge: #4a423a;
+  --edge-strong: #7b6e61;
+  --on-ink: #120f0d;
+  --focus: #f6c35f;
   --rust: #a85448;
   --peach: #fde4cc;
   --ochre: #f7e6b5;
@@ -39,8 +46,9 @@
   --gutter: 24px;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --shadow-ink: -3px 3px 0 var(--ink);
-  --shadow-hush: -2px 3px 0 var(--hush);
+  --shadow-ink: -3px 3px 0 var(--edge);
+  --shadow-hush: -2px 3px 0 var(--edge);
+  --shadow-sel: -3px 3px 0 var(--ink);
 }
 
 *,
@@ -56,7 +64,7 @@ html {
 
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--mono);
   font-size: 15px;
@@ -82,8 +90,13 @@ textarea {
 }
 
 :focus-visible {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--focus);
   outline-offset: 3px;
+}
+
+::selection {
+  background: var(--rust);
+  color: #fff8f0;
 }
 
 [hidden] {
@@ -109,7 +122,7 @@ textarea {
   z-index: 50;
   padding: 8px 12px;
   background: var(--ink);
-  color: var(--paper);
+  color: var(--on-ink);
   border-radius: 8px;
   text-decoration: none;
 }
@@ -206,7 +219,7 @@ textarea {
   gap: 8px;
   min-height: 40px;
   padding: 0 16px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--edge-strong);
   border-radius: 8px;
   background: var(--paper);
   color: var(--ink);
@@ -226,7 +239,8 @@ textarea {
 
 .btn.primary {
   background: var(--ink);
-  color: var(--paper);
+  border-color: var(--ink);
+  color: var(--on-ink);
   box-shadow: var(--shadow-hush);
 }
 
@@ -234,7 +248,7 @@ textarea {
   min-height: 32px;
   padding: 0 12px;
   font-size: 13px;
-  box-shadow: -2px 2px 0 var(--ink);
+  box-shadow: -2px 2px 0 var(--edge);
 }
 
 .btn:active {
@@ -244,8 +258,9 @@ textarea {
 
 .btn.primary[aria-pressed='true'] {
   background: var(--paper);
+  border-color: var(--ink);
   color: var(--ink);
-  box-shadow: var(--shadow-ink);
+  box-shadow: var(--shadow-sel);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -253,7 +268,7 @@ textarea {
     background: var(--mist);
   }
   .btn.primary:hover {
-    background: #1f1f1f;
+    background: #fffaf3;
   }
   .btn.primary[aria-pressed='true']:hover {
     background: var(--mist);
@@ -281,7 +296,7 @@ textarea {
   display: flex;
   align-items: center;
   height: 48px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge-strong);
   border-radius: 8px;
   background: var(--paper);
   box-shadow: var(--shadow-ink);
@@ -297,7 +312,8 @@ textarea {
 .search:focus-within,
 .pick-category:focus-within {
   transform: translate(1px, -1px);
-  box-shadow: -5px 5px 0 var(--ink);
+  border-color: var(--focus);
+  box-shadow: -5px 5px 0 var(--focus);
 }
 
 .search input {
@@ -386,10 +402,10 @@ textarea {
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--edge-strong);
   border-radius: 8px;
   background: var(--paper);
-  box-shadow: -2px 2px 0 var(--ink);
+  box-shadow: -2px 2px 0 var(--edge);
   cursor: pointer;
   opacity: 0;
   transform: scale(0.9);
@@ -452,6 +468,12 @@ textarea {
   pointer-events: none;
 }
 
+.tray-face,
+.pager-face,
+.chip-face {
+  background-color: var(--peach);
+}
+
 .face .mark {
   fill: var(--rust);
 }
@@ -512,7 +534,7 @@ textarea {
   position: relative;
   display: flex;
   flex-direction: column;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge);
   background: var(--paper);
   transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
@@ -524,7 +546,7 @@ textarea {
 
 .card .art {
   aspect-ratio: 5 / 4;
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 2px solid var(--edge);
   text-decoration: none;
 }
 
@@ -583,13 +605,17 @@ textarea {
 
 .card.is-selected,
 .row.is-selected {
-  box-shadow: var(--shadow-ink);
+  box-shadow: var(--shadow-sel);
+}
+
+.card.is-selected {
+  border-color: var(--ink);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .card:hover {
     transform: translate(2px, -2px);
-    box-shadow: -4px 4px 0 var(--ink);
+    box-shadow: -4px 4px 0 var(--edge-strong);
   }
   .card:hover .face,
   .row:hover .face {
@@ -603,7 +629,7 @@ textarea {
 }
 
 .card:focus-within {
-  box-shadow: -4px 4px 0 var(--ink);
+  box-shadow: -4px 4px 0 var(--edge-strong);
 }
 
 .name a:focus-visible {
@@ -611,7 +637,7 @@ textarea {
 }
 
 .name a:focus-visible::after {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--focus);
   outline-offset: 4px;
 }
 
@@ -624,7 +650,7 @@ textarea {
   margin: 0;
   padding: 0;
   list-style: none;
-  border-top: 1px solid var(--ink);
+  border-top: 1px solid var(--edge);
 }
 
 .row {
@@ -654,7 +680,7 @@ textarea {
 .row .art {
   width: 72px;
   height: 72px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge);
 }
 
 .row .art .face {
@@ -701,14 +727,14 @@ textarea {
 .empty.boxed {
   margin-top: 32px;
   padding: 32px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge);
 }
 
 /* How it works */
 
 .how {
   padding: clamp(56px, 7vw, 88px) 0;
-  border-top: 1px solid var(--ink);
+  border-top: 1px solid var(--edge);
 }
 
 .steps {
@@ -722,7 +748,7 @@ textarea {
 
 .steps li {
   padding: 22px 22px 24px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge);
   background: var(--paper);
 }
 
@@ -754,10 +780,11 @@ textarea {
 
 .foot {
   padding: 56px 0 64px;
-  background-color: var(--ink);
-  background-image: radial-gradient(circle, #1c1c1c 1px, transparent 1.4px);
+  background-color: var(--sunk);
+  background-image: radial-gradient(circle, #1d1a16 1px, transparent 1.4px);
   background-size: 8px 8px;
-  color: #f6f6f6;
+  color: var(--body);
+  border-top: 1px solid var(--line);
   font-size: 13px;
 }
 
@@ -786,7 +813,7 @@ textarea {
 }
 
 .foot :focus-visible {
-  outline-color: var(--paper);
+  outline-color: var(--focus);
 }
 
 /* Captain page */
@@ -829,8 +856,8 @@ textarea {
 
 .detail-art {
   aspect-ratio: 1;
-  border: 2px solid var(--ink);
-  box-shadow: -6px 6px 0 var(--ink);
+  border: 2px solid var(--edge);
+  box-shadow: -6px 6px 0 var(--rust);
 }
 
 .detail-art .face {
@@ -868,7 +895,7 @@ textarea {
 
 .detail-section {
   padding: clamp(40px, 5vw, 56px) 0;
-  border-top: 1px solid var(--ink);
+  border-top: 1px solid var(--edge);
 }
 
 .detail-section > .heading {
@@ -899,14 +926,14 @@ textarea {
 
 .tags li {
   padding: 4px 10px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--edge-strong);
   border-radius: 999px;
   font-size: 12px;
 }
 
 .facts {
   margin: 0;
-  border-top: 2px solid var(--ink);
+  border-top: 2px solid var(--edge);
 }
 
 .facts div {
@@ -933,7 +960,7 @@ textarea {
 }
 
 .file {
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge);
   background: var(--paper);
 }
 
@@ -968,7 +995,7 @@ textarea {
 }
 
 .file[open] summary {
-  border-bottom: 2px solid var(--ink);
+  border-bottom: 2px solid var(--edge);
   background: var(--mist);
 }
 
@@ -1076,7 +1103,7 @@ textarea {
   margin: 0 0 14px;
   padding: 14px 16px;
   overflow-x: auto;
-  background: var(--mist);
+  background: var(--sunk);
   border: 1px solid var(--line);
 }
 
@@ -1087,7 +1114,7 @@ textarea {
 
 .md blockquote {
   padding-left: 14px;
-  border-left: 3px solid var(--ink);
+  border-left: 3px solid var(--edge-strong);
 }
 
 .md hr {
@@ -1138,7 +1165,7 @@ textarea {
   align-items: center;
   gap: 16px;
   padding: 16px 18px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge);
   text-decoration: none;
   transition: transform 200ms var(--ease-out), box-shadow 200ms var(--ease-out);
 }
@@ -1152,7 +1179,6 @@ textarea {
   flex: none;
   width: 48px;
   height: 48px;
-  background: var(--peach);
 }
 
 .pager-text {
@@ -1174,7 +1200,7 @@ textarea {
 @media (hover: hover) and (pointer: fine) {
   .pager-link:hover {
     transform: translate(2px, -2px);
-    box-shadow: -4px 4px 0 var(--ink);
+    box-shadow: -4px 4px 0 var(--edge-strong);
   }
 }
 
@@ -1202,7 +1228,7 @@ textarea {
   align-items: center;
   gap: 8px;
   padding: 4px 4px 4px 6px;
-  border: 1px solid var(--ink);
+  border: 1px solid var(--edge-strong);
   border-radius: 999px;
   font-size: 13px;
 }
@@ -1210,6 +1236,7 @@ textarea {
 .chip-face {
   width: 24px;
   height: 24px;
+  border-radius: 999px;
 }
 
 .chip a {
@@ -1255,7 +1282,7 @@ textarea {
 .field textarea {
   display: block;
   width: 100%;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge-strong);
   border-radius: 8px;
   background: var(--paper);
   outline: none;
@@ -1272,12 +1299,13 @@ textarea {
   font-size: 12.5px;
   line-height: 1.55;
   resize: vertical;
-  background: var(--mist);
+  background: var(--sunk);
 }
 
 .field input:focus,
 .field textarea:focus {
-  box-shadow: var(--shadow-ink);
+  border-color: var(--focus);
+  box-shadow: -3px 3px 0 var(--focus);
 }
 
 .help {
@@ -1325,11 +1353,11 @@ textarea {
   max-width: 760px;
   margin: 0 auto;
   padding: 10px 10px 10px 14px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge-strong);
   border-radius: 12px;
-  background: var(--ink);
-  color: var(--paper);
-  box-shadow: -4px 4px 0 var(--hush);
+  background: var(--mist);
+  color: var(--ink);
+  box-shadow: -4px 4px 0 #000;
   pointer-events: auto;
 }
 
@@ -1341,9 +1369,8 @@ textarea {
   width: 30px;
   height: 30px;
   margin-right: -8px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--mist);
   border-radius: 999px;
-  background: var(--peach);
   overflow: hidden;
 }
 
@@ -1360,7 +1387,7 @@ textarea {
   padding: 4px 6px;
   border: 0;
   background: none;
-  color: #bdbdbd;
+  color: var(--soft);
   font-size: 13px;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -1377,31 +1404,31 @@ textarea {
 
 .tray .btn.ghost {
   background: transparent;
-  color: var(--paper);
-  border-color: #5c5c5c;
+  color: var(--ink);
+  border-color: var(--edge-strong);
   box-shadow: none;
 }
 
 .tray .btn.invert {
-  background: var(--paper);
-  color: var(--ink);
-  border-color: var(--paper);
-  box-shadow: -2px 2px 0 var(--hush);
+  background: var(--ink);
+  color: var(--on-ink);
+  border-color: var(--ink);
+  box-shadow: -2px 2px 0 #000;
 }
 
 .tray :focus-visible {
-  outline-color: var(--paper);
+  outline-color: var(--focus);
 }
 
 @media (hover: hover) and (pointer: fine) {
   .tray .btn.ghost:hover {
-    background: #1f1f1f;
+    background: #2e2924;
   }
   .tray .btn.invert:hover {
-    background: #e9e9e9;
+    background: #fffaf3;
   }
   .tray-link:hover {
-    color: var(--paper);
+    color: var(--ink);
   }
 }
 
@@ -1417,10 +1444,10 @@ textarea {
   gap: 2px;
   max-width: min(440px, calc(100vw - 32px));
   padding: 12px 16px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--edge-strong);
   border-radius: 10px;
-  background: var(--paper);
-  box-shadow: var(--shadow-ink);
+  background: var(--mist);
+  box-shadow: -3px 3px 0 #000;
   font-size: 13px;
   opacity: 0;
   transform: translate(-50%, -8px);
@@ -1527,7 +1554,7 @@ textarea {
   }
   .detail-art {
     max-width: 260px;
-    box-shadow: -4px 4px 0 var(--ink);
+    box-shadow: -4px 4px 0 var(--rust);
   }
   .ov-grid {
     grid-template-columns: minmax(0, 1fr);

@@ -763,6 +763,7 @@
       trayCount.textContent = plural(n, 'Captain') + ' selected';
       var faces = selectedIds().slice(0, 4).map(function (id) {
         var s = el('span', 'tray-face');
+        s.dataset.tone = String(orderOf[id] % 4);
         s.innerHTML = avatarSvg(byId[id], orderOf[id]);
         return s;
       });
@@ -989,6 +990,7 @@
         var a = el('a', 'pager-link ' + p[2]);
         a.href = captainHref(p[0].id);
         var face = el('span', 'pager-face');
+        face.dataset.tone = String(orderOf[p[0].id] % 4);
         face.innerHTML = avatarSvg(p[0], orderOf[p[0].id]);
         var text = el('span', 'pager-text');
         text.append(el('span', 'eyebrow', p[1]), el('span', 'pager-name', p[0].name));
@@ -1010,6 +1012,7 @@
       picked.replaceChildren.apply(picked, list.map(function (entry) {
         var li = el('li', 'chip');
         var face = el('span', 'chip-face');
+        face.dataset.tone = String(orderOf[entry.id] % 4);
         face.innerHTML = avatarSvg(entry, orderOf[entry.id]);
         var name = el('a', null, entry.name);
         name.href = captainHref(entry.id);
