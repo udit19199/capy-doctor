@@ -122,33 +122,124 @@
       </div>
 
       <div class="view" id="view-share" data-view="share" hidden>
-        <div class="wrap narrow">
+        <div class="wrap">
           <p class="crumbs"><a class="back" href="#/"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4 6 8l4 4"/></svg>All Captains</a></p>
-          <p class="eyebrow">Share a Captain</p>
-          <h1 class="display sm" id="share-title" tabindex="-1">Share your Captain</h1>
-          <p class="lede left">Paste this prompt into a Capy thread that can read the Captain you want to share. It does the careful parts for you and asks before anything leaves your thread.</p>
-          <ol class="share-steps" role="list">
-            <li><span class="step-n" aria-hidden="true">01</span><span>Reads its AGENTS.md, CREW.md and one skill.</span></li>
-            <li><span class="step-n" aria-hidden="true">02</span><span>Removes names, emails, companies, repos, private URLs, tokens and customer data.</span></li>
-            <li><span class="step-n" aria-hidden="true">03</span><span>Shows you the cleaned files and waits for your yes.</span></li>
-            <li><span class="step-n" aria-hidden="true">04</span><span>Opens a pull request adding one catalog entry, or hands you the entry to submit.</span></li>
-          </ol>
-          <div class="field">
-            <label for="share-captain">Captain name <span class="muted">(optional)</span></label>
-            <input id="share-captain" type="text" autocomplete="off" spellcheck="false" placeholder="Ask me which one" aria-describedby="share-captain-help">
-            <p class="help" id="share-captain-help">Blank means the thread asks you which Captain to share.</p>
-          </div>
-          <div class="field">
-            <div class="field-head">
-              <label for="share-prompt">Share prompt</label>
-              <span class="help tnum" id="share-size"></span>
+          <header class="share-head">
+            <div>
+              <h1 class="display sm" id="share-title" tabindex="-1">Share your Captain</h1>
+              <p class="lede left">One prompt. Your thread cleans it, you approve, it opens a pull request.</p>
             </div>
-            <textarea id="share-prompt" readonly rows="14" spellcheck="false"></textarea>
-          </div>
-          <div class="install-actions">
-            <button type="button" class="btn primary" id="copy-share"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span>Copy share prompt</span></button>
-            <p class="help">Submissions are public pull requests to <a href="https://github.com/udit19199/capy-doctor" rel="noopener noreferrer" target="_blank">udit19199/capy-doctor</a>. A maintainer reviews every one before it appears here, and nothing installs automatically.</p>
-          </div>
+            <button type="button" class="btn primary share-copy" id="copy-share"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span>Copy share prompt</span></button>
+          </header>
+
+          <ol class="share-grid" role="list" aria-label="How sharing works">
+            <li class="share-card">
+              <div class="mock" aria-hidden="true">
+                <div class="mock-win mock-chat">
+                  <div class="mock-bar"><span class="mock-dot"></span><span>Capy · new thread</span></div>
+                  <div class="chat-msg">
+                    <span class="chat-av" id="share-avatar"></span>
+                    <div class="chat-body">
+                      <p class="chat-who">you <span>now</span></p>
+                      <div class="chat-bubble">
+                        <p class="chat-h"># Share a Captain with the Crew Library</p>
+                        <p>Captain to share: <b class="chat-name" id="share-mock-name">ask me</b></p>
+                        <p class="chat-fade">Read AGENTS.md, CREW.md and one skill…</p>
+                      </div>
+                      <p class="chat-chip"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" ><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg>Pasted share prompt</p>
+                    </div>
+                  </div>
+                  <div class="chat-msg chat-reply">
+                    <span class="chat-capy">C</span>
+                    <div class="chat-typing"><i></i><i></i><i></i></div>
+                  </div>
+                </div>
+              </div>
+              <div class="share-copytext">
+                <p class="step-n">01</p>
+                <h2 class="share-card-title">Paste</h2>
+                <p>Drop the prompt into a thread that can read your Captain.</p>
+              </div>
+            </li>
+            <li class="share-card">
+              <div class="mock" aria-hidden="true">
+                <div class="mock-win mock-diff">
+                  <div class="mock-bar"><span class="mock-file">AGENTS.md</span><span class="diff-stat"><b class="add">+3</b> <b class="del">−3</b></span></div>
+                  <div class="diff">
+                    <p class="ctx"><span>12</span>## Weekly digest</p>
+                    <p class="del"><span>13</span>Owner: <s>priya@acme.io</s></p>
+                    <p class="add"><span>13</span>Owner: <em>&lt;your-email&gt;</em></p>
+                    <p class="del"><span>14</span>Repo: <s>acme/billing-api</s></p>
+                    <p class="add"><span>14</span>Repo: <em>&lt;org&gt;/&lt;repo&gt;</em></p>
+                    <p class="del"><span>15</span>Post to <s>#acme-oncall</s></p>
+                    <p class="add"><span>15</span>Post to <em>&lt;team-channel&gt;</em></p>
+                  </div>
+                </div>
+              </div>
+              <div class="share-copytext">
+                <p class="step-n">02</p>
+                <h2 class="share-card-title">Clean</h2>
+                <p>Names, emails, companies, repos and tokens become placeholders.</p>
+              </div>
+            </li>
+            <li class="share-card">
+              <div class="mock" aria-hidden="true">
+                <div class="mock-win mock-files">
+                  <div class="mock-bar"><span>Cleaned files</span><span class="muted">3 files</span></div>
+                  <ul class="files-list">
+                    <li><span class="tick"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>AGENTS.md</li>
+                    <li><span class="tick"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>CREW.md</li>
+                    <li><span class="tick"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg></span>skills/digest/SKILL.md</li>
+                  </ul>
+                  <p class="files-ask">Share these as shown?</p>
+                  <p class="files-yes"><span>you</span>Looks good, yes</p>
+                </div>
+              </div>
+              <div class="share-copytext">
+                <p class="step-n">03</p>
+                <h2 class="share-card-title">Approve</h2>
+                <p>You read the cleaned files. Nothing leaves without your yes.</p>
+              </div>
+            </li>
+            <li class="share-card">
+              <div class="mock" aria-hidden="true">
+                <div class="mock-win mock-pr">
+                  <div class="pr-head">
+                    <span class="pr-icon"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6M12 11V7a2 2 0 0 0-2-2H7"/></svg></span>
+                    <div><p class="pr-title">Add Captain: Weekly Digest</p><p class="pr-branch"><code>crew/weekly-digest</code> → <code>main</code></p></div>
+                  </div>
+                  <ol class="pr-steps">
+                    <li class="done"><span class="pr-dot"></span>Opened <b>+1 entry</b></li>
+                    <li class="wait"><span class="pr-dot"></span>Maintainer review <b>pending</b></li>
+                  </ol>
+                  <p class="pr-merged"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3.5 8.5 3 3 6-7"/></svg>Merged, now in the catalog</p>
+                </div>
+              </div>
+              <div class="share-copytext">
+                <p class="step-n">04</p>
+                <h2 class="share-card-title">Pull request</h2>
+                <p>One catalog entry, reviewed by a maintainer, then live.</p>
+              </div>
+            </li>
+          </ol>
+
+          <section class="share-foot" aria-label="Get the share prompt">
+            <div class="share-foot-row">
+              <div class="field share-name">
+                <label for="share-captain">Captain name <span class="muted">(optional)</span></label>
+                <input id="share-captain" type="text" autocomplete="off" spellcheck="false" placeholder="Ask me which one" aria-describedby="share-captain-help">
+              </div>
+              <button type="button" class="btn primary" id="copy-share-foot"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/></svg><span>Copy share prompt</span></button>
+            </div>
+            <p class="help" id="share-captain-help">Blank means the thread asks which Captain. Public <a href="https://github.com/udit19199/capy-doctor" rel="noopener noreferrer" target="_blank">pull request</a>, reviewed before it appears. Nothing installs.</p>
+            <details class="share-prompt-box" id="share-details">
+              <summary>Show the prompt <span class="help tnum" id="share-size"></span></summary>
+              <div class="field">
+                <label for="share-prompt" class="visually-hidden">Share prompt</label>
+                <textarea id="share-prompt" readonly rows="14" spellcheck="false"></textarea>
+              </div>
+            </details>
+          </section>
         </div>
       </div>
     </main>
