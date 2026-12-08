@@ -384,3 +384,160 @@ test('every catalog Captain gets a distinct inline avatar', () => {
     assert.doesNotMatch(svg, /<(script|image|foreignObject)|href=/);
   });
 });
+
+const {
+  normalizeAuthor,
+  getAuthors,
+  catalogStats,
+  describeCatalog,
+  groupByCategory,
+  avatarTraits
+} = require('../app.js');
+
+const people = [
+  {
+    id: 'alpha',
+    name: 'Alpha',
+    category: 'Research',
+    summary: 'Reads papers.',
+    source: { label: 'alpha by Ada Byron (@ada)', url: 'https://example.com/alpha' },
+    author: { name: 'Ada Byron', handle: '@ada', url: 'https://x.com/ada' },
+    files: [{ path: 'AGENTS.md', content: '# Alpha\n' }]
+  },
+  {
+    id: 'beta',
+    name: 'Beta',
+    category: 'Writing',
+    summary: 'Edits drafts.',
+    source: { label: 'beta by ada (@ada)', url: 'https://example.com/beta' },
+    files: [{ path: 'AGENTS.md', content: '# Beta\n' }]
+  },
+  {
+    id: 'gamma',
+    name: 'Gamma',
+    category: 'Research',
+    summary: 'Checks sources.',
+    source: { label: 'gamma by Grace Hopper (@grace)', url: 'https://example.com/gamma' },
+    author: { name: 'Grace Hopper', handle: 'grace', url: 'http://insecure.example.com/grace' },
+    files: [{ path: 'AGENTS.md', content: '# Gamma\n' }]
+  },
+  {
+    id: 'delta',
+    name: 'Delta',
+    category: 'Games',
+    summary: 'Runs quizzes.',
+    source: { label: 'Delta, a public bot', url: 'https://example.com/delta' },
+    files: [{ path: 'AGENTS.md', content: '# Delta\n' }]
+  }
+];
+
+test('author normalization keeps explicit authors, strips @, drops non-https urls, and falls back to the source label', () => {
+  assert.deepEqual(normalizeAuthor({ name: ' Ada Byron ', handle: '@ada', url: 'https://x.com/ada' }), { name: 'Ada Byron', handle: 'ada', url: 'https://x.com/ada', key: 'ada' });
+  assert.equal(normalizeAuthor({ name: 'Grace', url: 'javascript:alert(1)' }).url, '');
+  assert.equal(normalizeAuthor({ name: 'Bad Handle', handle: 'not a handle!' }).handle, '');
+  assert.deepEqual(normalizeAuthor({ handle: 'solo' }), { name: 'solo', handle: 'solo', url: '', key: 'solo' });
+  assert.deepEqual(normalizeAuthor(undefined, { label: 'dr eggbot by Lauren Tan (@poteto)' }), { name: 'Lauren Tan', handle: 'poteto', url: '', key: 'poteto' });
+  assert.deepEqual(normalizeAuthor(null, { label: 'thing by Someone' }), { name: 'Someone', handle: '', url: '', key: 'someone' });
+  assert.equal(normalizeAuthor(null, { label: 'No credit here' }), null);
+  assert.equal(normalizeAuthor(null, null), null);
+
+  const list = normalizeEntries(people);
+  assert.equal(list[0].author.key, 'ada');
+  assert.equal(list[1].author.name, 'ada');
+  assert.equal(list[2].author.url, '');
+  assert.equal(list[3].author, null);
+});
+
+test('authors group by handle, prefer the fuller name, and sort by count', () => {
+  const authors = getAuthors(people);
+  assert.deepEqual(authors.map((a) => [a.key, a.name, a.count]), [['ada', 'Ada Byron', 2], ['grace', 'Grace Hopper', 1]]);
+  assert.equal(authors[0].url, 'https://x.com/ada');
+  assert.deepEqual(getAuthors([]), []);
+});
+
+test('search matches author names and handles, and the author filter narrows by key', () => {
+  assert.deepEqual(filterEntries(people, { query: 'hopper' }).map((e) => e.id), ['gamma']);
+  assert.deepEqual(filterEntries(people, { query: '@ada' }).map((e) => e.id), ['alpha', 'beta']);
+  assert.deepEqual(filterEntries(people, { query: 'ada research' }).map((e) => e.id), ['alpha']);
+  assert.deepEqual(filterEntries(people, { author: 'ada' }).map((e) => e.id), ['alpha', 'beta']);
+  assert.deepEqual(filterEntries(people, { author: 'ADA', category: 'Writing' }).map((e) => e.id), ['beta']);
+  assert.equal(filterEntries(people, { author: 'all' }).length, 4);
+  assert.deepEqual(filterEntries(people, { author: 'nobody' }), []);
+});
+
+test('counts and the lede are derived from the data, never hard-coded', () => {
+  assert.deepEqual(catalogStats(people), { captains: 4, categories: 3, authors: 2 });
+  assert.equal(describeCatalog(catalogStats(people)), '4 Captains adapted from public Grok Bots by 2 creators. Read every file, pick a few, and copy one prompt you paste into Capy yourself.');
+  assert.match(describeCatalog({ captains: 1, authors: 1 }), /^1 Captain adapted from public Grok Bots\. /);
+  assert.match(describeCatalog({ captains: 0, authors: 0 }), /^0 Captains /);
+
+  const real = require('../catalog.js');
+  const stats = catalogStats(real);
+  assert.equal(stats.captains, normalizeEntries(real).length);
+  assert.equal(stats.categories, getCategories(real).length);
+  assert.ok(stats.authors >= 1);
+  assert.ok(describeCatalog(stats).startsWith(stats.captains + ' Captains'));
+  assert.doesNotMatch(describeCatalog(stats), /sixteen/i);
+});
+
+test('every real Captain has a credited author', () => {
+  normalizeEntries(require('../catalog.js')).forEach((entry) => {
+    assert.ok(entry.author && entry.author.name, entry.id + ' has no author');
+  });
+});
+
+test('groups follow category order and keep catalog order inside each group', () => {
+  const groups = groupByCategory(normalizeEntries(people));
+  assert.deepEqual(groups.map((g) => g.category), ['Games', 'Research', 'Writing']);
+  assert.deepEqual(groups[1].entries.map((e) => e.id), ['alpha', 'gamma']);
+  assert.deepEqual(groupByCategory([]), []);
+});
+
+test('avatars stay distinct at catalog scale', () => {
+  const key = (t) => [t.fur, t.expression, t.head, t.tone].join('/');
+  const keys = new Set();
+  for (let i = 0; i < 420; i += 1) keys.add(key(avatarTraits(i)));
+  assert.equal(keys.size, 420);
+  for (let i = 1; i < 420; i += 1) {
+    const a = avatarTraits(i - 1);
+    const b = avatarTraits(i);
+    assert.ok(a.fur !== b.fur && a.expression !== b.expression && a.head !== b.head && a.tone !== b.tone);
+  }
+  const synthetic = Array.from({ length: 110 }, (_, i) => ({ id: 'bot-' + i, name: 'Bot ' + i, category: 'Cat ' + (i % 13) }));
+  const svgs = normalizeEntries(synthetic).map((entry, i) => avatarSvg(entry, i));
+  assert.equal(new Set(svgs).size, 110);
+  svgs.forEach((svg) => assert.doesNotMatch(svg, /<(script|image|foreignObject)|href=/));
+});
+
+test('the share prompt asks for approval, removes personal data, lists the schema, and opens a pull request', () => {
+  const { buildContributionPrompt } = require('../app.js');
+  const prompt = buildContributionPrompt({ captain: 'Weekly Digest', categories: ['Sales', 'Design'] });
+  assert.match(prompt, /Captain to share: "Weekly Digest"/);
+  assert.match(prompt, /explicit approval/);
+  assert.match(prompt, /Do not continue until I clearly say yes/);
+  assert.match(prompt, /personal and private/i);
+  for (const word of ['names', 'emails', 'companies', 'repository names', 'private or internal URLs', 'tokens', 'account and workspace ids', 'customer data', 'internal project']) {
+    assert.ok(prompt.includes(word), 'mentions ' + word);
+  }
+  for (const field of ['id:', 'name:', 'category:', 'summary:', 'description:', 'source:', 'author:', 'files:', 'tags:', 'AGENTS.md', 'CREW.md', 'skills/<skill-slug>/SKILL.md', 'Use when', '110 characters']) {
+    assert.ok(prompt.includes(field), 'mentions ' + field);
+  }
+  assert.match(prompt, /currently: Sales, Design/);
+  assert.match(prompt, /pull request/);
+  assert.match(prompt, /udit19199\/capy-doctor/);
+  assert.match(prompt, /Never push to main/);
+  assert.match(prompt, /github\.com\/udit19199\/capy-doctor\/fork/);
+  assert.match(prompt, /maintainer reviews/);
+  assert.match(buildContributionPrompt({}), /ask me which of my Captains/);
+});
+
+test('CONTRIBUTING.md carries the same share prompt as the site', () => {
+  const { buildContributionPrompt } = require('../app.js');
+  const doc = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'CONTRIBUTING.md'), 'utf8');
+  assert.ok(doc.includes(buildContributionPrompt({})));
+  assert.match(doc, /Review checklist/);
+});
+
+test('the share route opens the share view', () => {
+  assert.deepEqual(parseRoute('#/share'), { view: 'share' });
+});
