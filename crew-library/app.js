@@ -535,7 +535,7 @@
     var mark = MARKS[entry.category] || '';
     return '<svg class="face" viewBox="0 0 120 120" aria-hidden="true" focusable="false">' +
       '<ellipse cx="60" cy="108" rx="26" ry="4" fill="#000" opacity=".14"/>' +
-      '<g transform="rotate(' + tilt + ' 60 64)" fill="#000">' + mark + body + eyes + '</g></svg>';
+      '<g transform="rotate(' + tilt + ' 60 64)" fill="#000">' + (mark && '<g class="mark">' + mark + '</g>') + body + eyes + '</g></svg>';
   }
 
   var ICONS = {

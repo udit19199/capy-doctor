@@ -28,6 +28,11 @@
   --body: #3d3d3d;
   --soft: #6b6b6b;
   --hush: #888;
+  --rust: #a85448;
+  --peach: #fde4cc;
+  --ochre: #f7e6b5;
+  --clay: #f1d8cb;
+  --cream: #f8efe4;
   --display: 'Bebas Neue', 'Arial Narrow', Impact, 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   --mono: 'DM Mono', ui-monospace, Menlo, Consolas, 'Apple SD Gothic Neo', 'Noto Sans KR', monospace;
   --wrap: 1124px;
@@ -430,8 +435,8 @@ textarea {
   display: grid;
   place-items: center;
   overflow: hidden;
-  background-color: var(--mist);
-  --dots: radial-gradient(circle, var(--ink) 0.9px, transparent 1.3px);
+  background-color: var(--peach);
+  --dots: radial-gradient(circle, var(--rust) 0.9px, transparent 1.3px);
 }
 
 .art::before,
@@ -443,8 +448,28 @@ textarea {
   background-size: 6px 6px;
   -webkit-mask-image: radial-gradient(circle at 100% 0%, #000 0%, transparent 62%);
   mask-image: radial-gradient(circle at 100% 0%, #000 0%, transparent 62%);
-  opacity: 0.55;
+  opacity: 0.7;
   pointer-events: none;
+}
+
+.face .mark {
+  fill: var(--rust);
+}
+
+.face .mark [stroke] {
+  stroke: var(--rust);
+}
+
+[data-tone='1'] {
+  background-color: var(--ochre);
+}
+
+[data-tone='2'] {
+  background-color: var(--clay);
+}
+
+[data-tone='3'] {
+  background-color: var(--cream);
 }
 
 [data-tone='1']::before {
@@ -1127,7 +1152,7 @@ textarea {
   flex: none;
   width: 48px;
   height: 48px;
-  background: var(--mist);
+  background: var(--peach);
 }
 
 .pager-text {
@@ -1318,7 +1343,7 @@ textarea {
   margin-right: -8px;
   border: 2px solid var(--ink);
   border-radius: 999px;
-  background: var(--paper);
+  background: var(--peach);
   overflow: hidden;
 }
 
