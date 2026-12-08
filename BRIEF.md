@@ -270,6 +270,8 @@ v1 should emit GitHub workflow annotations:
 ::warning file=.capy/setup.json,line=11,col=5::...
 ```
 
+GitHub has no `info` annotation level. Info findings should render as `::notice`, while text and JSON output keep the name `info`. The scaffold already follows that mapping.
+
 It should also write a GitHub step summary.
 
 No sticky PR comments in v1. No SARIF upload in v1.
@@ -318,6 +320,8 @@ Validation types:
 | `CD-LIFE-001` | warning | heuristic | long-running dev server appears in `initialize` or `refresh` | medium |
 | `CD-LIFE-002` | info | heuristic | expensive bootstrap duplicated in `refresh` | high |
 | `CD-CMD-001` | info | repo | test, lint, or typecheck exists in repo metadata but has no matching named Capy command | medium |
+
+The scaffold implements only a subset of this catalog. Its `CD-SCHEMA-003` reports a JSON root that is not an object, which is the root-not-object case of the broader wrong-type rule; the remaining type checks, entry shape checks, and the timeout, port, name, repo, security, and heuristic rules are roadmap.
 
 ### Tuning decisions
 
@@ -387,6 +391,15 @@ Internal finding shape, as emitted in JSON output:
   "column": 1
 }
 ```
+
+### Scaffold shape notes
+
+Where the scaffold is narrower than this brief, it says so in [README.md](README.md):
+
+- `line` and `column` are optional in the finding shape and are omitted when no location is known;
+- `--strict` affects unknown top-level keys only, not nested or misplaced keys;
+- `CD-SCHEMA-003` is limited to a non-object JSON root until the type checks land;
+- the remaining v1 slices stay roadmap.
 
 ### Dependencies
 

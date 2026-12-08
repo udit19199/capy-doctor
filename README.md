@@ -2,12 +2,12 @@
 
 capy-doctor is an independent static validator for the Capy environment setup a repository commits to `.capy/setup.json`. It runs locally and is meant to gate pull requests so a bad setup change fails before it merges and activates.
 
-This repository is an early Rust scaffold, not v1. It checks the setup file's JSON syntax, that the root is a JSON object, `format_version`, and unknown top-level keys. It never executes setup commands and never uses the network.
+This repository is an early Rust scaffold, not v1. It parses the setup file's JSON, checks that the root is a JSON object, checks `format_version`, and warns about unknown top-level keys. It does not validate field types, ranges, or entry shapes, and it never executes setup commands or uses the network.
 
 ## What works today
 
 - Finds `.capy/setup.json` from a repository root or accepts the file path directly, provided the file is a regular UTF-8 file of at most 1 MiB and neither `.capy` nor `.capy/setup.json` is a symlink.
-- Reports invalid JSON (`CD-JSON-001`) with a one-based line and column.
+- Reports JSON that cannot be parsed (`CD-JSON-001`) with a one-based line and column; the run stops there because nothing past a parse error can be checked.
 - Reports a non-object JSON root (`CD-SCHEMA-003`) as an error.
 - Reports a missing `format_version` (`CD-SCHEMA-001`) as a warning and keeps checking; it does not synthesize a version, so a run with no other findings exits `0`.
 - Reports a present `format_version` that is not the integer `1` (`CD-SCHEMA-002`) as an error.
@@ -78,7 +78,7 @@ Passing anything other than a repository root or a path to `.capy/setup.json` be
 | `1` | findings at or above the `--fail-on` threshold |
 | `2` | operational failure: bad path, refused or unreadable input, invalid CLI usage, or internal error |
 
-Invalid JSON is a validation error, so it exits `1`, not `2`.
+Invalid JSON is a validation finding, so it exits `1`, not `2`. Operational failures exit `2` and print one safe reason on stderr; they never echo the target path or file contents.
 
 ## Output formats
 
@@ -93,7 +93,7 @@ Invalid JSON is a validation error, so it exits `1`, not `2`.
     {
       "ruleId": "CD-SCHEMA-001",
       "severity": "warning",
-      "message": "format_version is missing",
+      "message": "missing format_version; Capy expects format_version 1",
       "file": ".capy/setup.json",
       "line": 1,
       "column": 1
@@ -102,12 +102,14 @@ Invalid JSON is a validation error, so it exits `1`, not `2`.
 }
 ```
 
-`setupFound` reports whether the target setup file exists. Each finding carries `ruleId`, a lowercase `severity` (`error`, `warning`, or `info`), a `message`, and a `file`, plus `line` and `column` when a location is known.
+`setupFound` reports whether the target setup file exists. Each finding carries `ruleId`, a lowercase `severity` (`error`, `warning`, or `info`), a `message`, and a `file`, plus `line` and `column` when a location is known; coordinates are omitted when unknown.
+
+GitHub has no `info` annotation level, so `github` output renders info findings as `::notice`. Text and JSON output keep the name `info`.
 
 `github` prints workflow annotations that GitHub renders on the pull request:
 
 ```text
-::warning file=.capy/setup.json,line=1,col=1::format_version is missing
+::warning file=.capy/setup.json,title=CD-SCHEMA-001,line=1,col=1::missing format_version; Capy expects format_version 1
 ```
 
 ## Checks implemented
@@ -115,13 +117,15 @@ Invalid JSON is a validation error, so it exits `1`, not `2`.
 | Rule | Severity | What it checks |
 |---|---|---|
 | `CD-SETUP-001` | error | `--require-setup` was given but `.capy/setup.json` is missing |
-| `CD-JSON-001` | error | `.capy/setup.json` is not valid JSON |
+| `CD-JSON-001` | error | `.capy/setup.json` cannot be parsed as JSON |
 | `CD-SCHEMA-001` | warning | top-level `format_version` is missing; the validator warns and does not synthesize a version |
 | `CD-SCHEMA-002` | error | `format_version` is present but is not the integer `1` |
 | `CD-SCHEMA-003` | error | the JSON root is not an object |
 | `CD-SCHEMA-004` | warning (`error` with `--strict`) | unknown top-level keys |
 
-Warnings and info findings do not fail the run unless `--fail-on` says they should.
+Warnings and info findings do not fail the run unless `--fail-on` says they should. No current rule emits an info finding, so `--fail-on info` behaves like `--fail-on warning` until one does.
+
+This table is the whole implemented check set, not a sample of a larger validator. The scaffold parses JSON and inspects only the root object and top-level keys; it does not validate documented field types, ranges, or startup and command entry shapes.
 
 ## Safety
 

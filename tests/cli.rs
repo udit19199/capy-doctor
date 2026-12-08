@@ -50,6 +50,10 @@ impl TempRepo {
     }
 
     fn write(&self, relative: &str, contents: &str) {
+        self.write_bytes(relative, contents.as_bytes());
+    }
+
+    fn write_bytes(&self, relative: &str, contents: &[u8]) {
         let path = self.root.join(relative);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent).expect("create fixture directory");
@@ -165,6 +169,17 @@ fn direct_setup_path_is_accepted() {
 }
 
 #[test]
+fn default_path_is_the_current_directory() {
+    let repo = TempRepo::new("default-path");
+    repo.setup(VALID_SETUP);
+
+    let out = repo.run(&[]);
+    assert_eq!(exit_code(&out), 0, "{}", combined(&out));
+    assert_eq!(stdout(&out), "capy-doctor: no findings\n");
+    assert!(stderr(&out).is_empty(), "{}", stderr(&out));
+}
+
+#[test]
 fn missing_setup_passes_by_default() {
     let repo = TempRepo::new("missing");
     let text = repo.run(&["."]);
@@ -172,10 +187,27 @@ fn missing_setup_passes_by_default() {
 
     let json = repo.run(&[".", "--format", "json"]);
     assert_eq!(exit_code(&json), 0, "{}", combined(&json));
-    if !stdout(&json).trim().is_empty() {
-        assert_eq!(envelope(&json)["setupFound"], Value::Bool(false));
-        assert!(findings(&json).is_empty(), "unexpected findings");
-    }
+    assert!(stderr(&json).is_empty(), "{}", stderr(&json));
+    assert_eq!(envelope(&json)["setupFound"], Value::Bool(false));
+    assert!(findings(&json).is_empty(), "unexpected findings");
+}
+
+#[test]
+fn missing_setup_passes_on_the_default_path() {
+    let repo = TempRepo::new("missing-default");
+    let out = repo.run(&[]);
+    assert_eq!(exit_code(&out), 0, "{}", combined(&out));
+    assert!(stdout(&out).contains("not found"), "{}", stdout(&out));
+}
+
+#[test]
+fn require_setup_passes_when_the_file_is_present() {
+    let repo = TempRepo::new("require-present");
+    repo.setup(VALID_SETUP);
+
+    let out = repo.run(&[".", "--require-setup"]);
+    assert_eq!(exit_code(&out), 0, "{}", combined(&out));
+    assert!(stderr(&out).is_empty(), "{}", stderr(&out));
 }
 
 #[test]
@@ -282,12 +314,57 @@ fn unknown_top_level_key_warns_and_strict_promotes_it() {
 }
 
 #[test]
-fn bogus_target_path_exits_two() {
+fn bogus_target_path_exits_two_without_echoing_the_path() {
     let repo = TempRepo::new("bogus-path");
     repo.setup(VALID_SETUP);
 
-    let out = repo.run(&["does-not-exist"]);
+    for target in ["does-not-exist", "marker-root/nested"] {
+        let out = repo.run(&[target]);
+        assert_eq!(exit_code(&out), 2, "target {target}: {}", combined(&out));
+        assert!(stdout(&out).is_empty(), "target {target}: {}", stdout(&out));
+        let rendered = stderr(&out);
+        assert!(
+            rendered.contains("repository root does not exist"),
+            "target {target}: {rendered}"
+        );
+        assert!(!rendered.contains(target), "target {target}: {rendered}");
+        assert!(
+            !rendered.contains(&repo.root.display().to_string()),
+            "target {target}: {rendered}"
+        );
+    }
+}
+
+#[test]
+fn non_utf8_setup_is_an_operational_failure() {
+    let repo = TempRepo::new("non-utf8");
+    repo.write_bytes(".capy/setup.json", &[0xff, 0xfe, 0x00, b'{', b'}']);
+
+    let out = repo.run(&["."]);
     assert_eq!(exit_code(&out), 2, "{}", combined(&out));
+    assert!(stdout(&out).is_empty(), "{}", stdout(&out));
+    let rendered = stderr(&out);
+    assert!(rendered.contains("not valid UTF-8"), "{rendered}");
+    assert!(
+        !rendered.contains(&repo.root.display().to_string()),
+        "{rendered}"
+    );
+}
+
+#[test]
+fn oversized_setup_is_an_operational_failure() {
+    let repo = TempRepo::new("oversized");
+    repo.write_bytes(".capy/setup.json", &vec![b'a'; 1024 * 1024 + 1]);
+
+    let out = repo.run(&["."]);
+    assert_eq!(exit_code(&out), 2, "{}", combined(&out));
+    assert!(stdout(&out).is_empty(), "{}", stdout(&out));
+    let rendered = stderr(&out);
+    assert!(rendered.contains("1 MiB limit"), "{rendered}");
+    assert!(
+        !rendered.contains(&repo.root.display().to_string()),
+        "{rendered}"
+    );
 }
 
 #[test]
@@ -312,7 +389,8 @@ fn github_format_emits_a_file_annotation() {
 
     let out = repo.run(&[".", "--format", "github"]);
     assert_eq!(exit_code(&out), 0, "{}", combined(&out));
-    let rendered = combined(&out);
+    assert!(stderr(&out).is_empty(), "{}", stderr(&out));
+    let rendered = stdout(&out);
     assert!(
         rendered.lines().any(|line| line.starts_with("::warning ")
             && line.contains("file=")
@@ -330,7 +408,8 @@ fn github_format_emits_error_for_malformed_json() {
 
     let out = repo.run(&[".", "--format", "github"]);
     assert_eq!(exit_code(&out), 1, "{}", combined(&out));
-    let rendered = combined(&out);
+    assert!(stderr(&out).is_empty(), "{}", stderr(&out));
+    let rendered = stdout(&out);
     assert!(
         rendered.lines().any(|line| line.starts_with("::error ")
             && line.contains("file=")

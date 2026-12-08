@@ -2,8 +2,15 @@
 //!
 //! The CLI hands over one target path. It names either a repository root directory or
 //! a direct path ending in `.capy/setup.json` beneath an existing root. This module
-//! resolves that target, validates the root, and reads `setup.json` without following
-//! links or escaping the selected root.
+//! resolves that target, validates the root, and reads `setup.json`.
+//!
+//! The `.capy` component and `setup.json` must be real entries of the repository: a
+//! symlinked `.capy` directory or setup file is rejected, and the opened file must
+//! still be the one that was inspected. That catches the ordinary mistakes a stable
+//! checkout contains, such as a configuration file linked in from elsewhere. It is not
+//! a security boundary: a repository changed concurrently with the read, including by
+//! swapping a real entry for a link between the checks, is outside what this module
+//! promises.
 //!
 //! `Ok(None)` means the root is valid and no setup file exists. Every other failure is
 //! an error, because a bad target or an unreadable setup file is an operational
@@ -239,15 +246,55 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    impl TempRepo {
+        fn symlink(&self, relative: &str, target: &Path) -> PathBuf {
+            let path = self.path.join(relative);
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).expect("create temporary parent");
+            }
+            std::os::unix::fs::symlink(target, &path).expect("create temporary symlink");
+            path
+        }
+    }
+
+    static CWD_LOCK: Mutex<()> = Mutex::new(());
+
+    /// Takes exclusive ownership of the process current directory.
+    ///
+    /// Everything that reads or writes the process current directory holds this lock,
+    /// so a caller that inspects the directory before and after another operation must
+    /// keep the guard for the whole span.
+    fn lock_current_dir() -> std::sync::MutexGuard<'static, ()> {
+        CWD_LOCK.lock().unwrap_or_else(|error| error.into_inner())
+    }
+
     /// Runs `body` with the process current directory set to `dir`.
     fn with_current_dir<R>(dir: &Path, body: impl FnOnce() -> R) -> R {
-        static CWD_LOCK: Mutex<()> = Mutex::new(());
-        let _guard = CWD_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+        let _guard = lock_current_dir();
+        with_current_dir_locked(dir, body)
+    }
+
+    /// Sets the process current directory to `dir` and runs `body` under it.
+    ///
+    /// The caller must hold `CWD_LOCK`. The previous directory is restored by a drop
+    /// guard, so a panic inside `body` cannot leave the rest of the test binary running
+    /// in a removed directory.
+    fn with_current_dir_locked<R>(dir: &Path, body: impl FnOnce() -> R) -> R {
+        struct RestoreDir {
+            previous: PathBuf,
+        }
+
+        impl Drop for RestoreDir {
+            fn drop(&mut self) {
+                let _ = env::set_current_dir(&self.previous);
+            }
+        }
+
         let previous = env::current_dir().expect("read current directory");
         env::set_current_dir(dir).expect("enter temporary directory");
-        let result = body();
-        env::set_current_dir(&previous).expect("restore current directory");
-        result
+        let _restore = RestoreDir { previous };
+        body()
     }
 
     #[test]
@@ -302,6 +349,21 @@ mod tests {
         assert_eq!(
             result.expect("valid '.' root"),
             Some(SETUP_BODY.to_string())
+        );
+    }
+
+    #[test]
+    fn with_current_dir_restores_after_panic() {
+        let repo = TempRepo::new();
+        let _guard = lock_current_dir();
+        let before = env::current_dir().expect("read current directory");
+        let outcome =
+            std::panic::catch_unwind(|| with_current_dir_locked(repo.root(), || panic!("boom")));
+        assert!(outcome.is_err());
+        assert_eq!(
+            env::current_dir().expect("read current directory"),
+            before,
+            "current directory left changed by a panicking body"
         );
     }
 
@@ -369,7 +431,11 @@ mod tests {
         let contents = read_setup(repo.root())
             .expect("size limit accepted")
             .expect("setup present");
-        assert_eq!(contents.len(), body.len());
+        assert_eq!(
+            contents.as_bytes(),
+            body.as_slice(),
+            "contents at the limit were truncated"
+        );
     }
 
     #[test]
@@ -409,13 +475,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinked_setup_file_is_rejected() {
-        use std::os::unix::fs::symlink;
-
         let repo = TempRepo::new();
         let outside = TempRepo::new();
         let outside_setup = outside.file("elsewhere.json", SETUP_BODY);
-        repo.dir(".capy");
-        symlink(&outside_setup, repo.root().join(".capy/setup.json")).expect("link setup file");
+        repo.symlink(".capy/setup.json", &outside_setup);
 
         assert_eq!(
             read_setup(repo.root())
@@ -428,12 +491,10 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinked_capy_directory_is_rejected() {
-        use std::os::unix::fs::symlink;
-
         let repo = TempRepo::new();
         let outside = TempRepo::new();
         outside.file("setup.json", SETUP_BODY);
-        symlink(outside.root(), repo.root().join(".capy")).expect("link .capy directory");
+        repo.symlink(".capy", outside.root());
 
         assert_eq!(
             read_setup(repo.root())
@@ -446,20 +507,13 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinked_root_is_accepted() {
-        use std::os::unix::fs::symlink;
-
         let repo = TempRepo::new();
         repo.file(".capy/setup.json", SETUP_BODY);
-        let link = repo.root().with_file_name(format!(
-            "{}-link",
-            repo.root().file_name().unwrap().to_string_lossy()
-        ));
-        symlink(repo.root(), &link).expect("link repository root");
+        let holder = TempRepo::new();
+        let link = holder.symlink("root-link", repo.root());
 
-        let result = read_setup(&link);
-        let _ = fs::remove_file(&link);
         assert_eq!(
-            result.expect("linked root accepted"),
+            read_setup(&link).expect("linked root accepted"),
             Some(SETUP_BODY.to_string())
         );
     }

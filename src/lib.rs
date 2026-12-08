@@ -76,17 +76,19 @@ pub fn validate(source: &str, strict: bool) -> Vec<Finding> {
         Err(error) => return vec![syntax_finding(&error)],
     };
 
+    let lines = LineIndex::new(source);
+    let root = lines.position(skip_whitespace(source.as_bytes(), 0));
+
     let Some(object) = value.as_object() else {
         return vec![Finding::new(
             RULE_SCHEMA_003,
             Severity::Error,
             "root value must be a JSON object",
-            Some((1, 1)),
+            Some(root),
         )];
     };
 
     let keys = top_level_keys(source);
-    let lines = LineIndex::new(source);
     let mut findings = Vec::new();
 
     match object.get("format_version") {
@@ -94,7 +96,7 @@ pub fn validate(source: &str, strict: bool) -> Vec<Finding> {
             RULE_SCHEMA_001,
             Severity::Warning,
             "missing format_version; Capy expects format_version 1",
-            Some((1, 1)),
+            Some(root),
         )),
         Some(serde_json::Value::Number(number)) if number.as_u64() == Some(1) => {}
         Some(_) => {
@@ -102,12 +104,13 @@ pub fn validate(source: &str, strict: bool) -> Vec<Finding> {
                 .iter()
                 .rev()
                 .find(|key| key.name == "format_version")
-                .map(|key| lines.position(key.offset));
+                .map(|key| lines.position(key.offset))
+                .unwrap_or(root);
             findings.push(Finding::new(
                 RULE_SCHEMA_002,
                 Severity::Error,
                 "unsupported format_version; only format_version 1 is supported",
-                position.or(Some((1, 1))),
+                Some(position),
             ));
         }
     }
@@ -144,7 +147,7 @@ fn syntax_finding(error: &serde_json::Error) -> Finding {
     Finding::new(
         RULE_JSON_001,
         Severity::Error,
-        "file is not valid JSON; fix the syntax error at the reported position",
+        "could not parse JSON; check the input at the reported position",
         Some((error.line().max(1), error.column().max(1))),
     )
 }
@@ -155,6 +158,10 @@ struct TopLevelKey {
 }
 
 /// Byte offsets of the keys directly inside the root object, in source order.
+///
+/// Callers pass source text that `serde_json` has already accepted, so the
+/// scanner may assume well-formed input: strings are terminated, containers are
+/// balanced, and `skip_value` never steps past the end of a value it starts.
 fn top_level_keys(source: &str) -> Vec<TopLevelKey> {
     let bytes = source.as_bytes();
     let mut keys = Vec::new();
@@ -246,7 +253,8 @@ fn skip_value(bytes: &[u8], mut index: usize) -> usize {
     }
 }
 
-/// Byte offsets of line starts, for constant-time-per-finding positions.
+/// Byte offsets of line starts, so each finding costs one binary search for its
+/// line rather than a rescan of the source.
 struct LineIndex {
     starts: Vec<usize>,
     len: usize,
@@ -392,6 +400,33 @@ mod tests {
         let findings = validate("{\n  \"scripts\": {}\n}\n", false);
         assert_eq!(rule_ids(&findings), vec!["CD-SCHEMA-001"]);
         assert_eq!(findings[0].severity, Severity::Warning);
+    }
+
+    #[test]
+    fn missing_format_version_points_at_the_root_after_leading_whitespace() {
+        let source = "\n  {\n  \"scripts\": {}\n}\n";
+        let findings = validate(source, false);
+
+        assert_eq!(rule_ids(&findings), vec!["CD-SCHEMA-001"]);
+        assert_eq!((findings[0].line, findings[0].column), (Some(2), Some(3)));
+    }
+
+    #[test]
+    fn non_object_root_points_at_the_value_after_leading_whitespace() {
+        for source in ["\n\n   [1, 2]\n", "\t\"text\""] {
+            let findings = validate(source, false);
+            assert_eq!(
+                rule_ids(&findings),
+                vec!["CD-SCHEMA-003"],
+                "source: {source:?}"
+            );
+        }
+
+        let findings = validate("\n\n   [1, 2]\n", false);
+        assert_eq!((findings[0].line, findings[0].column), (Some(3), Some(4)));
+
+        let findings = validate("\t\"text\"", false);
+        assert_eq!((findings[0].line, findings[0].column), (Some(1), Some(2)));
     }
 
     #[test]

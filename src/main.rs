@@ -78,7 +78,7 @@ fn run(cli: &Cli) -> ExitCode {
     let content = match target::read_setup(&cli.path) {
         Ok(content) => content,
         Err(err) => {
-            eprintln!("capy-doctor: could not read {SETUP_PATH} ({})", err.kind());
+            eprintln!("capy-doctor: could not read setup: {err}");
             return ExitCode::from(2);
         }
     };
@@ -166,7 +166,7 @@ fn write_github(out: &mut impl Write, findings: &[Finding]) -> io::Result<()> {
         write!(
             out,
             "::{} file={},title={}",
-            severity_label(finding.severity),
+            annotation_label(finding.severity),
             escape_property(SETUP_PATH),
             escape_property(finding.rule_id)
         )?;
@@ -189,32 +189,35 @@ fn severity_label(severity: Severity) -> &'static str {
     }
 }
 
-fn escape_data(value: &str) -> String {
+fn annotation_label(severity: Severity) -> &'static str {
+    match severity {
+        Severity::Error => "error",
+        Severity::Warning => "warning",
+        Severity::Info => "notice",
+    }
+}
+
+fn escape(value: &str, property_chars: &[char]) -> String {
     let mut escaped = String::with_capacity(value.len());
     for ch in value.chars() {
         match ch {
             '%' => escaped.push_str("%25"),
             '\r' => escaped.push_str("%0D"),
             '\n' => escaped.push_str("%0A"),
+            ':' if property_chars.contains(&ch) => escaped.push_str("%3A"),
+            ',' if property_chars.contains(&ch) => escaped.push_str("%2C"),
             _ => escaped.push(ch),
         }
     }
     escaped
 }
 
+fn escape_data(value: &str) -> String {
+    escape(value, &[])
+}
+
 fn escape_property(value: &str) -> String {
-    let mut escaped = String::with_capacity(value.len());
-    for ch in value.chars() {
-        match ch {
-            '%' => escaped.push_str("%25"),
-            '\r' => escaped.push_str("%0D"),
-            '\n' => escaped.push_str("%0A"),
-            ':' => escaped.push_str("%3A"),
-            ',' => escaped.push_str("%2C"),
-            _ => escaped.push(ch),
-        }
-    }
-    escaped
+    escape(value, &[':', ','])
 }
 
 #[cfg(test)]
@@ -323,10 +326,23 @@ mod tests {
         );
         assert_eq!(
             report,
-            "::info file=.capy/setup.json,title=CD-TEST-001,line=3,col=7::100%25 wrong%0Anext\n"
+            "::notice file=.capy/setup.json,title=CD-TEST-001,line=3,col=7::100%25 wrong%0Anext\n"
         );
         assert_eq!(escape_property("a:b,c%"), "a%3Ab%2Cc%25");
         assert_eq!(escape_data("a:b,c\r\n%"), "a:b,c%0D%0A%25");
+    }
+
+    #[test]
+    fn info_keeps_its_name_outside_annotations() {
+        let findings = [finding(Severity::Info, Some(1), Some(1))];
+        assert!(
+            render(Format::Text, true, &findings).contains(" info CD-TEST-001: "),
+            "text output renamed info"
+        );
+        let parsed: serde_json::Value =
+            serde_json::from_str(&render(Format::Json, true, &findings)).expect("parseable json");
+        assert_eq!(parsed["findings"][0]["severity"], "info");
+        assert!(render(Format::Github, true, &findings).starts_with("::notice "));
     }
 
     #[test]
