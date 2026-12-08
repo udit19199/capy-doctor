@@ -276,12 +276,6 @@
     return lines.join('\n');
   }
 
-  function initialsFor(name) {
-    var words = asString(name).split(/\s+/).filter(Boolean).slice(0, 2);
-    var initials = '';
-    for (var i = 0; i < words.length; i += 1) initials += words[i].charAt(0).toUpperCase();
-    return initials || 'CL';
-  }
 
   function compareNames(a, b) {
     var x = a.toLowerCase();
@@ -487,613 +481,322 @@
     flush();
     return blocks;
   }
+  var FEATURED_IDS = ['dr-eggbot-v2', 'samwise', 'engineering-lead', 'koala'];
+  var STORAGE_KEY = 'crew-library:selection';
+
+  var FILE_ROLES = {
+    'AGENTS.md': "The Captain's own rules. Crew threads don't read it",
+    'CREW.md': 'Rules every crew thread reads on every turn'
+  };
+
+  function fileRole(path) {
+    if (FILE_ROLES[path]) return FILE_ROLES[path];
+    if (/^skills\/[^/]+\/SKILL\.md$/.test(path)) return 'A procedure the Captain and its crew follow';
+    return 'Template file';
+  }
+
+  function hashString(value) {
+    var h = 2166136261;
+    var s = asString(value);
+    for (var i = 0; i < s.length; i += 1) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  var BODIES = [
+    '<circle cx="60" cy="64" r="34"/>',
+    '<rect x="27" y="31" width="66" height="66" rx="20"/>',
+    '<path d="M60 22c17 19 35 33 35 52a35 35 0 0 1-70 0c0-19 18-33 35-52z"/>',
+    '<rect x="36" y="24" width="48" height="78" rx="24"/>',
+    '<path d="M60 26 93 45v38L60 102 27 83V45z" stroke="#000" stroke-width="8" stroke-linejoin="round"/>',
+    '<rect x="24" y="38" width="72" height="54" rx="27" transform="rotate(-10 60 65)"/>'
+  ];
+  var EYES = [
+    '<circle cx="50" cy="64" r="5.5" fill="#fff"/><circle cx="71" cy="64" r="5.5" fill="#fff"/>',
+    '<rect x="46" y="55" width="8" height="18" rx="4" fill="#fff"/><rect x="66" y="55" width="8" height="18" rx="4" fill="#fff"/>',
+    '<circle cx="60" cy="63" r="12" fill="#fff"/><circle cx="63" cy="63" r="5" fill="#000"/>',
+    '<rect x="40" y="57" width="40" height="13" rx="6.5" fill="#fff"/><rect x="62" y="60" width="12" height="7" rx="3.5" fill="#000"/>'
+  ];
+  var MARKS = {
+    'Agent design': '<path d="M60 10v14M53 17h14" stroke="#000" stroke-width="4" stroke-linecap="round"/>',
+    Engineering: '<path d="M60 27V14" stroke="#000" stroke-width="4" stroke-linecap="round"/><circle cx="60" cy="11" r="5"/>',
+    Personal: '<path d="M60 26c-5-9-17-6-13 3 2 4 13 9 13 9s11-5 13-9c4-9-8-12-13-3z"/>',
+    Product: '<path d="m60 8 4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z"/>',
+    'Business ops': '<rect x="40" y="19" width="40" height="9" rx="2"/><rect x="48" y="10" width="24" height="12" rx="3"/>'
+  };
+
+  function avatarSvg(entry, index) {
+    var i = typeof index === 'number' && index >= 0 ? index : hashString(entry.id);
+    var body = BODIES[i % BODIES.length];
+    var eyes = EYES[Math.floor(i / BODIES.length) % EYES.length];
+    var tilt = (hashString(entry.id) % 13) - 6;
+    var mark = MARKS[entry.category] || '';
+    return '<svg class="face" viewBox="0 0 120 120" aria-hidden="true" focusable="false">' +
+      '<ellipse cx="60" cy="108" rx="26" ry="4" fill="#000" opacity=".14"/>' +
+      '<g transform="rotate(' + tilt + ' 60 64)" fill="#000">' + mark + body + eyes + '</g></svg>';
+  }
 
   var ICONS = {
-    check: '<path d="M4 8.25 6.75 11 12 5"/>',
-    chevron: '<path d="M6 4l4 4-4 4"/>',
-    chevronDown: '<path d="M4.5 6.5 8 10l3.5-3.5"/>',
-    folder: '<path d="M2 4.5a1 1 0 0 1 1-1h3l1.5 1.5H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>',
     file: '<path d="M4.5 2.5h4.5l3 3v8h-7.5z"/><path d="M9 2.5v3h3"/>',
-    link: '<path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.5.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.5-.5"/>'
+    copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>',
+    back: '<path d="M10 4 6 8l4 4"/>',
+    next: '<path d="M6 4l4 4-4 4"/>',
+    out: '<path d="M6 3.5H3.5v9h9V10"/><path d="M9 3.5h3.5V7M12.5 3.5 7.5 8.5"/>',
+    check: '<path d="M4 8.25 6.75 11 12 5"/>',
+    plus: '<path d="M8 3.5v9M3.5 8h9"/>',
+    x: '<path d="m4.5 4.5 7 7M11.5 4.5l-7 7"/>'
   };
+
+  function icon(name) {
+    return '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + ICONS[name] + '</svg>';
+  }
+
+  function parseRoute(hash) {
+    var h = asString(hash).replace(/^#/, '');
+    var m = /^\/captain\/([^/?#]+)$/.exec(h);
+    if (m) {
+      var id;
+      try {
+        id = decodeURIComponent(m[1]);
+      } catch (error) {
+        id = m[1];
+      }
+      return { view: 'captain', id: id };
+    }
+    if (h === '/install') return { view: 'install' };
+    return { view: 'index' };
+  }
+
+  function captainHref(id) {
+    return '#/captain/' + encodeURIComponent(id);
+  }
 
   function init() {
     var doc = global.document;
-    if (!doc) return;
-    var byId = function (id) {
-      return doc.getElementById(id);
-    };
-
-    var catalogEl = byId('catalog');
-    if (!catalogEl) return;
-
-    var appEl = doc.querySelector('.app');
-    var searchEl = byId('search');
-    var categoryEl = byId('category');
-    var categoryNavEl = byId('category-nav');
-    var allNavEl = doc.querySelector('.sidebar [data-category="all"]');
-    var emptyEl = byId('empty');
-    var resultCountEl = byId('result-count');
-    var clearFiltersEl = byId('clear-filters');
-    var bulkBarEl = byId('bulk-bar');
-    var selectionCountEl = byId('selection-count');
-    var selectVisibleEl = byId('select-visible');
-    var copySelectedEl = byId('copy-selected');
-    var clearSelectionEl = byId('clear-selection');
-    var openInstallEl = byId('open-install');
-    var installDialog = byId('install-dialog');
-    var installPromptEl = byId('install-prompt');
-    var copyPromptEl = byId('copy-prompt');
-    var closeInstallEl = byId('close-install');
-    var projectEl = byId('project');
-    var treeEl = byId('file-tree');
-    var previewEl = byId('preview');
-    var filePathEl = byId('file-path');
-    var fileSizeEl = byId('file-size');
-    var modeEl = byId('preview-mode');
-    var copyFileEl = byId('copy-file');
-    var backEl = byId('back-to-list');
-    var statusEl = byId('status');
-    var toastEl = byId('toast');
-    var tabs = Array.prototype.slice.call(doc.querySelectorAll('.page-head [role="tab"]'));
-
     var entries = normalizeEntries(global.CREW_LIBRARY_CATALOG);
-    var entryById = Object.create(null);
-    entries.forEach(function (entry) {
-      entryById[entry.id] = entry;
+    var byId = Object.create(null);
+    var orderOf = Object.create(null);
+    entries.forEach(function (entry, i) {
+      byId[entry.id] = entry;
+      orderOf[entry.id] = i;
     });
-    var categories = getCategories(entries);
+    var featuredIds = FEATURED_IDS.filter(function (id) { return byId[id]; });
 
     var state = {
-      visible: entries.slice(),
-      order: [],
-      selection: new Set(),
-      anchor: null,
-      activeId: entries.length ? entries[0].id : null,
+      query: '',
       category: ALL_CATEGORIES,
-      collapsed: new Set(),
-      fileKey: '',
-      treeFocus: '',
-      collapsedDirs: new Set(),
-      mode: 'preview'
+      selection: loadSelection(),
+      route: { view: 'index' },
+      indexScroll: 0,
+      lastCaptain: ''
     };
-    var tree = null;
-    var statusTimer = null;
-    var toastTimer = null;
-    var copyTimer = null;
-    var typeBuffer = '';
-    var typeTimer = null;
-    var narrowQuery = global.matchMedia ? global.matchMedia('(max-width: 899px)') : null;
 
-    function svg(paths, className) {
-      var node = doc.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      node.setAttribute('viewBox', '0 0 16 16');
-      node.setAttribute('width', '16');
-      node.setAttribute('height', '16');
-      node.setAttribute('fill', 'none');
-      node.setAttribute('stroke', 'currentColor');
-      node.setAttribute('stroke-width', '1.5');
-      node.setAttribute('stroke-linecap', 'round');
-      node.setAttribute('stroke-linejoin', 'round');
-      node.setAttribute('aria-hidden', 'true');
-      if (className) node.setAttribute('class', className);
-      node.innerHTML = paths;
-      return node;
-    }
+    var $ = function (id) { return doc.getElementById(id); };
+    var views = { index: $('view-index'), captain: $('view-captain'), install: $('view-install') };
+    var searchEl = $('search');
+    var categoryEl = $('category');
+    var featuredEl = $('featured');
+    var featuredBlock = $('featured-block');
+    var rowsEl = $('rows');
+    var emptyEl = $('empty');
+    var countEl = $('result-count');
+    var catalogTitle = $('catalog-title');
+    var trayEl = $('tray');
+    var trayCount = $('tray-count');
+    var trayFaces = $('tray-faces');
+    var projectEl = $('project');
+    var promptEl = $('install-prompt');
+    var statusEl = $('status');
+    var toastEl = $('toast');
+    var toastTimer = 0;
+    var statusTimer = 0;
 
-    function fileIcon(path) {
-      var kind = fileKind(path);
-      var badge = el('span', 'ficon ficon-' + kind);
-      badge.setAttribute('aria-hidden', 'true');
-      if (kind === 'md') {
-        badge.append(svg('<path d="M1.75 11.5v-7l2.75 3.25 2.75-3.25v7"/><path d="M11.75 4.5v7M9.5 9.25l2.25 2.25 2.25-2.25"/>'));
-      } else if (kind === 'js' || kind === 'ts') {
-        badge.textContent = kind.toUpperCase();
-      } else if (kind === 'sh') {
-        badge.textContent = '$_';
-      } else if (kind === 'json') {
-        badge.textContent = '{}';
-      } else {
-        badge.append(svg(ICONS.file));
+    function loadSelection() {
+      var set = new Set();
+      try {
+        var raw = global.sessionStorage && global.sessionStorage.getItem(STORAGE_KEY);
+        var list = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(list)) list.forEach(function (id) { if (byId[id]) set.add(id); });
+      } catch (error) {
+        return set;
       }
-      return badge;
+      return set;
     }
 
-    function isNarrow() {
-      return !!(narrowQuery && narrowQuery.matches);
-    }
-
-    function setStatus(message) {
-      if (statusEl) {
-        statusEl.textContent = '';
-        if (statusTimer) global.clearTimeout(statusTimer);
-        statusTimer = global.setTimeout(function () {
-          statusEl.textContent = message;
-        }, 30);
+    function saveSelection() {
+      try {
+        if (global.sessionStorage) global.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(selectedIds()));
+      } catch (error) {
+        return;
       }
     }
 
-    function toast(title, body) {
-      setStatus(body ? title + '. ' + body : title);
-      if (!toastEl) return;
-      toastEl.replaceChildren();
-      var icon = svg(ICONS.check);
-      var text = el('div', 'toast-body');
-      text.append(el('strong', null, title));
-      if (body) text.append(el('span', null, body));
-      toastEl.append(icon, text);
-      toastEl.hidden = false;
-      toastEl.classList.remove('leaving');
-      if (toastTimer) global.clearTimeout(toastTimer);
-      toastTimer = global.setTimeout(function () {
-        toastEl.hidden = true;
-      }, 3200);
+    function selectedIds() {
+      return Array.from(state.selection).sort(function (a, b) { return orderOf[a] - orderOf[b]; });
     }
 
     function selectedEntries() {
-      return entries.filter(function (entry) {
-        return state.selection.has(entry.id);
-      });
+      return selectedIds().map(function (id) { return byId[id]; });
+    }
+
+    function setStatus(text) {
+      clearTimeout(statusTimer);
+      statusEl.textContent = '';
+      statusTimer = setTimeout(function () { statusEl.textContent = text; }, 40);
+    }
+
+    function toast(title, detail) {
+      toastEl.replaceChildren(el('strong', null, title));
+      if (detail) toastEl.append(el('span', null, detail));
+      toastEl.hidden = false;
+      toastEl.removeAttribute('aria-hidden');
+      void toastEl.offsetWidth;
+      toastEl.classList.add('show');
+      setStatus(title + (detail ? '. ' + detail : ''));
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        toastEl.classList.remove('show');
+        toastEl.setAttribute('aria-hidden', 'true');
+        toastTimer = setTimeout(function () { toastEl.hidden = true; }, 220);
+      }, 3200);
     }
 
     function plural(n, word) {
       return n + ' ' + word + (n === 1 ? '' : 's');
     }
 
-    function updateHash() {
-      if (!global.history || typeof global.history.replaceState !== 'function') return;
-      var hash = state.activeId ? '#' + state.activeId + (state.fileKey ? '/' + state.fileKey : '') : '';
-      try {
-        global.history.replaceState(null, '', hash || global.location.pathname + global.location.search);
-      } catch (error) {
-        /* file:// and sandboxed frames can refuse replaceState */
-      }
+    function filesLabel(entry) {
+      return plural(entry.files.length, 'file');
     }
 
-    function readHash() {
-      var raw = '';
-      try {
-        raw = decodeURIComponent(asString(global.location && global.location.hash).replace(/^#/, ''));
-      } catch (error) {
-        return;
-      }
-      if (!raw) return;
-      var slash = raw.indexOf('/');
-      var id = slash === -1 ? raw : raw.slice(0, slash);
-      var path = slash === -1 ? '' : normalizeTemplatePath(raw.slice(slash + 1));
-      if (!entryById[id]) return;
-      state.activeId = id;
-      state.fileKey = path && entryById[id].files.some(function (f) { return f.path === path; }) ? path : '';
+    function makePick(entry) {
+      var label = el('label', 'pick');
+      var box = el('input');
+      box.type = 'checkbox';
+      box.dataset.id = entry.id;
+      box.checked = state.selection.has(entry.id);
+      box.setAttribute('aria-label', 'Select ' + entry.name);
+      label.append(box);
+      return label;
     }
 
-    /* ---------- categories ---------- */
+    function makeArt(entry, className) {
+      var a = el('a', className);
+      a.href = captainHref(entry.id);
+      a.setAttribute('aria-label', 'Open ' + entry.name);
+      a.tabIndex = -1;
+      a.dataset.open = entry.id;
+      a.dataset.tone = String(orderOf[entry.id] % 4);
+      a.innerHTML = avatarSvg(entry, orderOf[entry.id]);
+      return a;
+    }
 
-    function countFor(category) {
-      if (category === ALL_CATEGORIES) return entries.length;
-      return entries.filter(function (entry) {
-        return entry.category === category;
-      }).length;
+    function makeName(entry, tag) {
+      var h = el(tag, 'name');
+      var a = el('a', null, entry.name);
+      a.href = captainHref(entry.id);
+      a.dataset.open = entry.id;
+      h.append(a);
+      return h;
+    }
+
+    function renderCard(entry) {
+      var li = el('li', 'card');
+      li.dataset.id = entry.id;
+      var body = el('div', 'card-body');
+      body.append(makeName(entry, 'h3'), el('p', 'meta', entry.category + ' · ' + filesLabel(entry)), el('p', 'summary', entry.summary || entry.description));
+      li.append(makeArt(entry, 'art'), body, makePick(entry));
+      return li;
+    }
+
+    function renderRow(entry) {
+      var li = el('li', 'row');
+      li.dataset.id = entry.id;
+      var body = el('div', 'row-body');
+      var head = el('div', 'row-head');
+      head.append(makeName(entry, 'h3'), el('span', 'meta', entry.category));
+      body.append(head, el('p', 'summary', entry.summary || entry.description));
+      li.append(makeArt(entry, 'art sm'), body, makePick(entry));
+      return li;
+    }
+
+    function syncPicked(root) {
+      (root || doc).querySelectorAll('[data-id]').forEach(function (node) {
+        var on = state.selection.has(node.dataset.id);
+        if (node.tagName === 'INPUT') node.checked = on;
+        else node.classList.toggle('is-selected', on);
+      });
     }
 
     function renderCategories() {
-      if (categoryNavEl) {
-        var fragment = doc.createDocumentFragment();
-        categories.forEach(function (category) {
-          var button = el('button', 'nav-item');
-          button.type = 'button';
-          button.setAttribute('data-category', category);
-          button.append(el('span', 'cat-dot', ''), el('span', 'label', category), el('span', 'count tnum', String(countFor(category))));
-          button.firstChild.setAttribute('aria-hidden', 'true');
-          fragment.append(button);
-        });
-        categoryNavEl.replaceChildren(fragment);
-      }
-      var allCount = doc.querySelector('[data-count="all"]');
-      if (allCount) allCount.textContent = String(entries.length);
-      if (categoryEl) {
-        categoryEl.replaceChildren();
-        var allOption = el('option', null, 'All categories');
-        allOption.value = ALL_CATEGORIES;
-        categoryEl.append(allOption);
-        categories.forEach(function (category) {
-          var option = el('option', null, category);
-          option.value = category;
-          categoryEl.append(option);
-        });
-      }
-      syncCategoryControls();
-    }
-
-    function syncCategoryControls() {
-      doc.querySelectorAll('.sidebar [data-category]').forEach(function (button) {
-        button.setAttribute('aria-pressed', button.getAttribute('data-category') === state.category ? 'true' : 'false');
+      getCategories(entries).forEach(function (category) {
+        var count = entries.filter(function (e) { return e.category === category; }).length;
+        var option = el('option', null, category + ' (' + count + ')');
+        option.value = category;
+        categoryEl.append(option);
       });
-      if (categoryEl) categoryEl.value = state.category;
-    }
-
-    function setCategory(category) {
-      state.category = categories.indexOf(category) === -1 ? ALL_CATEGORIES : category;
-      syncCategoryControls();
-      applyFilters();
-    }
-
-    /* ---------- list ---------- */
-
-    function describeCount(visible, total) {
-      if (!total) return 'No templates';
-      if (visible === total) return plural(total, 'Captain');
-      return visible + ' of ' + total;
-    }
-
-    function rowFor(id) {
-      return catalogEl.querySelector('[role="option"][data-id="' + id + '"]');
-    }
-
-    function buildRow(entry) {
-      var row = el('div', 'row');
-      row.setAttribute('role', 'option');
-      row.id = 'captain-' + entry.id;
-      row.setAttribute('data-id', entry.id);
-      row.setAttribute('aria-label', entry.name + ', ' + entry.category + ', ' + plural(entry.files.length, 'file'));
-
-      var check = el('span', 'check');
-      check.setAttribute('data-role', 'check');
-      check.setAttribute('aria-hidden', 'true');
-      check.title = 'Select';
-      check.append(svg(ICONS.check));
-
-      var avatar = el('span', 'avatar', initialsFor(entry.name));
-      avatar.setAttribute('aria-hidden', 'true');
-
-      var main = el('span', 'row-main');
-      main.append(el('span', 'row-title', entry.name));
-      main.append(el('span', 'row-sub', entry.summary || entry.description || 'No description provided'));
-
-      var meta = el('span', 'row-meta tnum', String(entry.files.length));
-      meta.setAttribute('aria-hidden', 'true');
-
-      row.append(check, avatar, main, meta);
-      return row;
-    }
-
-    function renderList() {
-      var fragment = doc.createDocumentFragment();
-      var groups = Object.create(null);
-      state.visible.forEach(function (entry) {
-        (groups[entry.category] = groups[entry.category] || []).push(entry);
-      });
-      state.order = [];
-      categories.forEach(function (category, index) {
-        var list = groups[category];
-        if (!list) return;
-        var group = el('div', 'group');
-        group.setAttribute('role', 'group');
-        var bandId = 'band-' + index;
-        group.setAttribute('aria-labelledby', bandId);
-        var collapsed = state.collapsed.has(category);
-        var band = el('button', 'band');
-        band.type = 'button';
-        band.id = bandId;
-        band.tabIndex = -1;
-        band.setAttribute('data-band', category);
-        band.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-        band.append(svg(ICONS.chevronDown, 'band-chevron'), el('span', 'band-label', category), el('span', 'band-count tnum', String(list.length)));
-        group.append(band);
-        if (!collapsed) {
-          list.forEach(function (entry) {
-            group.append(buildRow(entry));
-            state.order.push(entry.id);
-          });
-        }
-        fragment.append(group);
-      });
-      catalogEl.replaceChildren(fragment);
-      if (emptyEl) emptyEl.hidden = state.visible.length !== 0;
-      if (resultCountEl) resultCountEl.textContent = describeCount(state.visible.length, entries.length);
-      syncRows();
-    }
-
-    function syncRows() {
-      var focusable = state.order.indexOf(state.activeId) !== -1 ? state.activeId : state.order[0];
-      catalogEl.querySelectorAll('[role="option"]').forEach(function (row) {
-        var id = row.getAttribute('data-id');
-        var selected = state.selection.has(id);
-        row.setAttribute('aria-selected', selected ? 'true' : 'false');
-        row.classList.toggle('active', id === state.activeId);
-        if (id === state.activeId) row.setAttribute('aria-current', 'true');
-        else row.removeAttribute('aria-current');
-        row.tabIndex = id === focusable ? 0 : -1;
-      });
-      updateSelectionSummary();
-    }
-
-    function updateSelectionSummary() {
-      var count = state.selection.size;
-      if (selectionCountEl) selectionCountEl.textContent = count ? count + ' selected' : 'No Captains selected';
-      if (bulkBarEl) {
-        var wasHidden = bulkBarEl.hidden;
-        bulkBarEl.hidden = count === 0;
-        if (wasHidden && count) bulkBarEl.classList.add('entering');
-      }
-      doc.body.classList.toggle('has-selection', count > 0);
-      if (clearSelectionEl) clearSelectionEl.disabled = count === 0;
-      if (openInstallEl) openInstallEl.disabled = count === 0;
-      if (copySelectedEl) copySelectedEl.disabled = count === 0;
-      if (selectVisibleEl) {
-        var allShown = state.order.length > 0 && state.order.every(function (id) { return state.selection.has(id); });
-        selectVisibleEl.disabled = allShown;
-      }
-      var entry = entryById[state.activeId];
-      var toggle = previewEl && previewEl.querySelector('[data-action="toggle-select"]');
-      if (toggle && entry) {
-        var on = state.selection.has(entry.id);
-        toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
-        toggle.lastChild.textContent = on ? 'Selected' : 'Select';
-      }
     }
 
     function applyFilters() {
-      state.visible = filterEntries(entries, {
-        query: searchEl ? searchEl.value : '',
-        category: state.category
-      });
-      renderList();
-    }
-
-    function focusRow(id) {
-      var row = rowFor(id);
-      if (!row) return;
-      row.focus({ preventScroll: true });
-      if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
-    }
-
-    function activate(id, options) {
-      var opts = options || {};
-      if (!entryById[id]) return;
-      if (state.activeId !== id) {
-        state.activeId = id;
-        state.fileKey = opts.fileKey || '';
-        state.collapsedDirs = new Set();
-        renderInspector();
-      } else if (opts.fileKey != null && opts.fileKey !== state.fileKey) {
-        state.fileKey = opts.fileKey;
-        renderInspector();
+      var filtering = !!state.query.trim() || state.category !== ALL_CATEGORIES;
+      var matches = filterEntries(entries, { query: state.query, category: state.category });
+      featuredBlock.hidden = filtering;
+      if (!filtering) {
+        featuredEl.replaceChildren.apply(featuredEl, featuredIds.map(function (id) { return renderCard(byId[id]); }));
       }
-      syncRows();
-      updateHash();
-      if (opts.focus) focusRow(id);
-      if (opts.open && isNarrow()) showDetail();
+      var listed = filtering ? matches : matches.filter(function (e) { return featuredIds.indexOf(e.id) === -1; });
+      rowsEl.replaceChildren.apply(rowsEl, listed.map(renderRow));
+      catalogTitle.textContent = filtering ? 'Results' : 'The rest of the crew';
+      countEl.textContent = filtering
+        ? plural(matches.length, 'Captain') + ' of ' + entries.length
+        : listed.length + ' more · ' + entries.length + ' in all';
+      emptyEl.hidden = matches.length > 0;
+      rowsEl.hidden = matches.length === 0;
+      syncPicked(views.index);
     }
 
-    function toggleSelect(id) {
-      if (state.selection.has(id)) state.selection.delete(id);
-      else state.selection.add(id);
-      state.anchor = id;
-      syncRows();
-    }
-
-    function selectRange(fromId, toId) {
-      var a = state.order.indexOf(fromId);
-      var b = state.order.indexOf(toId);
-      if (a === -1) a = b;
-      if (b === -1) return;
-      var lo = Math.min(a, b);
-      var hi = Math.max(a, b);
-      for (var i = lo; i <= hi; i += 1) state.selection.add(state.order[i]);
-      syncRows();
-    }
-
-    function selectShown() {
-      state.order.forEach(function (id) {
-        state.selection.add(id);
+    function renderTray() {
+      var n = state.selection.size;
+      var show = n > 0 && state.route.view !== 'install';
+      trayCount.textContent = plural(n, 'Captain') + ' selected';
+      var faces = selectedIds().slice(0, 4).map(function (id) {
+        var s = el('span', 'tray-face');
+        s.innerHTML = avatarSvg(byId[id], orderOf[id]);
+        return s;
       });
-      syncRows();
-      setStatus(state.selection.size + ' selected');
+      trayFaces.replaceChildren.apply(trayFaces, faces);
+      if (show && trayEl.hidden) {
+        trayEl.hidden = false;
+        void trayEl.offsetWidth;
+        trayEl.classList.add('show');
+      } else if (!show && !trayEl.hidden) {
+        trayEl.classList.remove('show');
+        trayEl.hidden = true;
+      }
+      doc.body.classList.toggle('has-tray', show);
     }
 
-    function toggleAllShown() {
-      var all = state.order.length && state.order.every(function (id) { return state.selection.has(id); });
-      if (all) {
-        state.order.forEach(function (id) {
-          state.selection.delete(id);
-        });
-        syncRows();
-        setStatus('Selection cleared');
-      } else {
-        selectShown();
-      }
+    function setSelected(id, on) {
+      if (!byId[id]) return;
+      if (on) state.selection.add(id);
+      else state.selection.delete(id);
+      saveSelection();
+      syncPicked();
+      renderTray();
+      syncDetailAction();
+      if (state.route.view === 'install') renderInstall();
     }
 
     function clearSelection() {
-      if (!state.selection.size) return;
       state.selection.clear();
-      state.anchor = null;
-      syncRows();
+      saveSelection();
+      syncPicked();
+      renderTray();
+      syncDetailAction();
+      if (state.route.view === 'install') renderInstall();
       setStatus('Selection cleared');
-    }
-
-    function typeahead(key, labels, current) {
-      typeBuffer += key.toLowerCase();
-      if (typeTimer) global.clearTimeout(typeTimer);
-      typeTimer = global.setTimeout(function () {
-        typeBuffer = '';
-      }, 500);
-      var single = typeBuffer.length === 1 || typeBuffer.split('').every(function (c) { return c === typeBuffer.charAt(0); });
-      var query = single ? typeBuffer.charAt(0) : typeBuffer;
-      var start = single ? current + 1 : Math.max(current, 0);
-      for (var n = 0; n < labels.length; n += 1) {
-        var index = (start + n) % labels.length;
-        if (labels[index].toLowerCase().indexOf(query) === 0) return index;
-      }
-      return -1;
-    }
-
-    function isTypeKey(event) {
-      return event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey;
-    }
-
-    catalogEl.addEventListener('click', function (event) {
-      var target = event.target;
-      if (!target || typeof target.closest !== 'function') return;
-      var band = target.closest('.band');
-      if (band) {
-        var category = band.getAttribute('data-band');
-        if (state.collapsed.has(category)) state.collapsed.delete(category);
-        else state.collapsed.add(category);
-        renderList();
-        var again = catalogEl.querySelector('[data-band="' + category.replace(/"/g, '\\"') + '"]');
-        if (again) again.focus();
-        return;
-      }
-      var row = target.closest('[role="option"]');
-      if (!row) return;
-      var id = row.getAttribute('data-id');
-      if (event.shiftKey && state.anchor) {
-        selectRange(state.anchor, id);
-        activate(id, { focus: true });
-        return;
-      }
-      if (target.closest('[data-role="check"]') || event.metaKey || event.ctrlKey) {
-        toggleSelect(id);
-        row.focus({ preventScroll: true });
-        return;
-      }
-      state.anchor = id;
-      activate(id, { focus: true, open: true });
-    });
-
-    catalogEl.addEventListener('keydown', function (event) {
-      var row = event.target && event.target.closest ? event.target.closest('[role="option"]') : null;
-      var band = event.target && event.target.closest ? event.target.closest('.band') : null;
-      if (band) {
-        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-          event.preventDefault();
-          if (state.order.length) activate(state.activeId && state.order.indexOf(state.activeId) !== -1 ? state.activeId : state.order[0], { focus: true });
-        }
-        return;
-      }
-      if (!row) return;
-      var id = row.getAttribute('data-id');
-      var index = state.order.indexOf(id);
-      var next = null;
-      if (event.key === 'ArrowDown') next = Math.min(index + 1, state.order.length - 1);
-      else if (event.key === 'ArrowUp') next = Math.max(index - 1, 0);
-      else if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = state.order.length - 1;
-      if (next != null) {
-        event.preventDefault();
-        var nextId = state.order[next];
-        if (event.shiftKey) {
-          if (!state.anchor) state.anchor = id;
-          selectRange(state.anchor, nextId);
-        } else {
-          state.anchor = nextId;
-        }
-        activate(nextId, { focus: true });
-        return;
-      }
-      if (event.key === ' ') {
-        event.preventDefault();
-        toggleSelect(id);
-        return;
-      }
-      if ((event.metaKey || event.ctrlKey) && (event.key === 'a' || event.key === 'A')) {
-        event.preventDefault();
-        toggleAllShown();
-        return;
-      }
-      if (event.key === 'Escape' && state.selection.size) {
-        event.preventDefault();
-        clearSelection();
-        return;
-      }
-      if (event.key === 'Enter' || event.key === 'ArrowRight') {
-        event.preventDefault();
-        activate(id, { open: true });
-        focusTree();
-        return;
-      }
-      if (isTypeKey(event)) {
-        var labels = state.order.map(function (key) { return entryById[key].name; });
-        var hit = typeahead(event.key, labels, index);
-        if (hit !== -1) {
-          event.preventDefault();
-          state.anchor = state.order[hit];
-          activate(state.order[hit], { focus: true });
-        }
-      }
-    });
-
-    /* ---------- inspector ---------- */
-
-    function showDetail() {
-      if (appEl) appEl.setAttribute('data-view', 'detail');
-    }
-
-    function showList() {
-      if (appEl) appEl.setAttribute('data-view', 'list');
-      if (state.activeId) focusRow(state.activeId);
-    }
-
-    function treeKeys() {
-      if (!tree) return [''];
-      return [''].concat(state.collapsedDirs.has('') ? [] : visibleTreeKeys(tree, { has: function (key) { return !state.collapsedDirs.has(key); } }));
-    }
-
-    function renderTree() {
-      var entry = entryById[state.activeId];
-      treeEl.replaceChildren();
-      if (!entry) return;
-      tree = buildFileTree(entry.files);
-      var keys = treeKeys();
-      if (keys.indexOf(state.treeFocus) === -1) state.treeFocus = state.fileKey && keys.indexOf(state.fileKey) !== -1 ? state.fileKey : '';
-      var fragment = doc.createDocumentFragment();
-      keys.forEach(function (key) {
-        var item = el('li', 'tnode');
-        item.setAttribute('role', 'treeitem');
-        item.setAttribute('data-key', key);
-        item.tabIndex = key === state.treeFocus ? 0 : -1;
-        var level;
-        var siblings;
-        var label = el('span', 'tlabel');
-        if (key === '') {
-          level = 1;
-          siblings = [''];
-          item.classList.add('troot');
-          item.setAttribute('aria-expanded', state.collapsedDirs.has('') ? 'false' : 'true');
-          var avatar = el('span', 'avatar sm', initialsFor(entry.name));
-          avatar.setAttribute('aria-hidden', 'true');
-          label.textContent = entry.name;
-          item.append(avatar, label, el('span', 'tmeta tnum', String(entry.files.length)));
-        } else {
-          var node = tree.nodes[key];
-          level = node.depth + 1;
-          siblings = node.parent ? tree.nodes[node.parent].children : tree.roots;
-          var guides = el('span', 'guides');
-          guides.setAttribute('aria-hidden', 'true');
-          for (var g = 0; g < node.depth; g += 1) guides.append(el('span', 'tguide'));
-          item.append(guides);
-          label.textContent = node.name;
-          if (node.type === 'dir') {
-            item.classList.add('tdir');
-            item.setAttribute('aria-expanded', state.collapsedDirs.has(key) ? 'false' : 'true');
-            var folder = el('span', 'ficon ficon-dir');
-            folder.setAttribute('aria-hidden', 'true');
-            folder.append(svg(ICONS.folder));
-            item.append(folder, label);
-          } else {
-            item.append(fileIcon(node.path), label);
-            if (/^skills\/[^/]+\/SKILL\.md$/i.test(node.path)) item.append(el('span', 'tmeta', 'Skill'));
-          }
-        }
-        item.setAttribute('aria-level', String(level));
-        item.setAttribute('aria-posinset', String(siblings.indexOf(key) + 1));
-        item.setAttribute('aria-setsize', String(siblings.length));
-        if (key === state.fileKey) item.setAttribute('aria-selected', 'true');
-        else if (key === '' || tree.nodes[key].type === 'file') item.setAttribute('aria-selected', 'false');
-        fragment.append(item);
-      });
-      treeEl.append(fragment);
     }
 
     function renderInline(parent, text) {
@@ -1115,8 +818,7 @@
       parseMarkdown(text).forEach(function (block) {
         var node;
         if (block.type === 'h') {
-          node = el('h' + Math.min(6, block.level + 1));
-          node.className = 'md-h md-h' + block.level;
+          node = el('h' + Math.min(6, block.level + 3), 'md-h md-h' + block.level);
           renderInline(node, block.text);
         } else if (block.type === 'p' || block.type === 'quote') {
           node = el(block.type === 'p' ? 'p' : 'blockquote');
@@ -1145,292 +847,193 @@
       return wrap;
     }
 
-    function renderOverview(entry) {
-      var wrap = el('div', 'overview');
-      var head = el('div', 'ov-head');
-      var avatar = el('span', 'avatar lg', initialsFor(entry.name));
-      avatar.setAttribute('aria-hidden', 'true');
-      var titles = el('div', 'ov-titles');
-      titles.append(el('h2', 'ov-title', entry.name));
-      var meta = el('p', 'ov-meta');
-      meta.append(el('span', null, entry.category), el('span', 'dot-sep', '·'), el('span', 'tnum', plural(entry.files.length, 'file')));
-      titles.append(meta);
-      head.append(avatar, titles);
-      wrap.append(head);
+    function syncDetailAction() {
+      var btn = views.captain.querySelector('[data-action="toggle"]');
+      if (!btn) return;
+      var on = state.selection.has(btn.dataset.target);
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      btn.innerHTML = icon(on ? 'check' : 'plus') + '<span>' + (on ? 'Selected' : 'Add to selection') + '</span>';
+    }
 
-      var actions = el('div', 'ov-actions');
-      var toggle = el('button', 'btn ghost');
-      toggle.type = 'button';
-      toggle.setAttribute('data-action', 'toggle-select');
-      toggle.setAttribute('aria-pressed', state.selection.has(entry.id) ? 'true' : 'false');
-      var box = el('span', 'check');
-      box.setAttribute('aria-hidden', 'true');
-      box.append(svg(ICONS.check));
-      toggle.append(box, el('span', null, state.selection.has(entry.id) ? 'Selected' : 'Select'));
-      var copy = el('button', 'btn solid');
-      copy.type = 'button';
-      copy.setAttribute('data-action', 'copy-one');
-      copy.append(svg('<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5v-2a1 1 0 0 0-1-1h-6a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2"/>'), el('span', null, 'Copy install prompt'));
-      actions.append(toggle, copy);
-      wrap.append(actions);
-
-      var props = el('dl', 'ov-props');
-      function prop(label, value) {
-        var dd = el('dd');
-        if (typeof value === 'string') dd.textContent = value;
-        else dd.append(value);
-        props.append(el('dt', null, label), dd);
+    function renderCaptain(id) {
+      var entry = byId[id];
+      var root = views.captain;
+      root.replaceChildren();
+      var wrap = el('div', 'wrap detail');
+      var crumbs = el('p', 'crumbs');
+      var back = el('a', 'back');
+      back.href = '#/';
+      back.innerHTML = icon('back') + '<span>All Captains</span>';
+      crumbs.append(back);
+      wrap.append(crumbs);
+      if (!entry) {
+        var missing = el('div', 'empty boxed');
+        var h = el('h1', 'display sm', 'Captain not found');
+        h.tabIndex = -1;
+        missing.append(h, el('p', null, 'This link does not match any Captain in the library.'));
+        wrap.append(missing);
+        root.append(wrap);
+        doc.title = 'Not found · Crew Library';
+        return;
       }
-      if (entry.summary) prop('Job', entry.summary);
-      prop('Category', entry.category);
+      doc.title = entry.name + ' · Crew Library';
+
+      var hero = el('header', 'detail-hero');
+      var art = el('div', 'detail-art');
+      art.dataset.tone = String(orderOf[entry.id] % 4);
+      art.innerHTML = avatarSvg(entry, orderOf[entry.id]);
+      var intro = el('div', 'detail-intro');
+      var title = el('h1', 'display', entry.name);
+      title.tabIndex = -1;
+      var actions = el('div', 'actions');
+      var toggle = el('button', 'btn primary');
+      toggle.type = 'button';
+      toggle.dataset.action = 'toggle';
+      toggle.dataset.target = entry.id;
+      var copyOne = el('button', 'btn');
+      copyOne.type = 'button';
+      copyOne.dataset.action = 'copy-one';
+      copyOne.dataset.target = entry.id;
+      copyOne.innerHTML = icon('copy') + '<span>Copy its prompt</span>';
+      actions.append(toggle, copyOne);
+      intro.append(el('p', 'eyebrow', entry.category + ' / ' + filesLabel(entry)), title, el('p', 'lede left', entry.summary || entry.description), actions);
       if (entry.source) {
+        var credit = el('p', 'credit');
+        credit.append(doc.createTextNode('Adapted from '));
         if (entry.source.url) {
           var link = el('a', null, entry.source.label);
           link.href = entry.source.url;
           link.target = '_blank';
           link.rel = 'noopener noreferrer';
-          prop('Credit', link);
-        } else prop('Credit', entry.source.label);
+          link.insertAdjacentHTML('beforeend', icon('out'));
+          credit.append(link);
+        } else credit.append(doc.createTextNode(entry.source.label));
+        intro.append(credit);
       }
+      hero.append(art, intro);
+
+      var overview = el('section', 'detail-section');
+      overview.setAttribute('aria-labelledby', 'ov-title');
+      var ovHead = el('h2', 'heading', 'Overview');
+      ovHead.id = 'ov-title';
+      var ovGrid = el('div', 'ov-grid');
+      var ovText = el('div', 'ov-text');
+      ovText.append(el('p', null, entry.description || entry.summary));
       if (entry.tags.length) {
-        var chips = el('span', 'chips');
-        entry.tags.forEach(function (tag) {
-          chips.append(el('span', 'chip', tag));
-        });
-        prop('Tags', chips);
+        var tags = el('ul', 'tags');
+        tags.setAttribute('role', 'list');
+        tags.setAttribute('aria-label', 'Tags');
+        entry.tags.forEach(function (t) { tags.append(el('li', null, t)); });
+        ovText.append(tags);
       }
-      wrap.append(props);
-      if (entry.description) wrap.append(el('p', 'ov-desc', entry.description));
-      wrap.append(el('p', 'ov-note', 'Independent adaptation of a public description. Not the original configuration, and not endorsed by its author or by Capy'));
-      return wrap;
-    }
-
-    function currentFile() {
-      var entry = entryById[state.activeId];
-      if (!entry || !state.fileKey) return null;
-      for (var i = 0; i < entry.files.length; i += 1) {
-        if (entry.files[i].path === state.fileKey) return entry.files[i];
-      }
-      return null;
-    }
-
-    function renderPreview() {
-      var entry = entryById[state.activeId];
-      previewEl.replaceChildren();
-      filePathEl.replaceChildren();
-      if (!entry) {
-        previewEl.append(el('p', 'empty', 'Choose a Captain to see its files'));
-        fileSizeEl.textContent = '';
-        return;
-      }
-      var file = currentFile();
-      if (!file) {
-        filePathEl.append(el('span', 'path-dir', entry.name), el('span', 'path-sep', '/'), el('span', 'path-base', 'Overview'));
-        fileSizeEl.textContent = plural(entry.files.length, 'file');
-        if (modeEl) modeEl.hidden = true;
-        if (copyFileEl) copyFileEl.setAttribute('aria-label', 'Copy install prompt for ' + entry.name);
-        previewEl.append(renderOverview(entry));
-        previewEl.setAttribute('aria-label', entry.name + ' overview');
-        return;
-      }
-      var cut = file.path.lastIndexOf('/');
-      filePathEl.append(fileIcon(file.path));
-      if (cut !== -1) filePathEl.append(el('span', 'path-dir', file.path.slice(0, cut + 1)));
-      filePathEl.append(el('span', 'path-base', file.path.slice(cut + 1)));
-      fileSizeEl.textContent = formatBytes(byteLength(file.content));
-      if (modeEl) {
-        modeEl.hidden = fileKind(file.path) !== 'md';
-        modeEl.querySelectorAll('button').forEach(function (button) {
-          button.setAttribute('aria-pressed', button.getAttribute('data-mode') === state.mode ? 'true' : 'false');
-        });
-      }
-      if (copyFileEl) copyFileEl.setAttribute('aria-label', 'Copy ' + file.path);
-      previewEl.setAttribute('aria-label', file.path + ' preview');
-      if (state.mode === 'source' || fileKind(file.path) !== 'md') {
-        var pre = el('pre', 'source');
-        pre.append(el('code', null, file.content));
-        previewEl.append(pre);
-      } else {
-        previewEl.append(renderMarkdown(file.content));
-      }
-      previewEl.scrollTop = 0;
-    }
-
-    function renderInspector() {
-      renderTree();
-      renderPreview();
-    }
-
-    function openTreeKey(key) {
-      if (key === '' || (tree && tree.nodes[key] && tree.nodes[key].type === 'file')) {
-        state.fileKey = key;
-        state.treeFocus = key;
-        renderInspector();
-        updateHash();
-        return true;
-      }
-      return false;
-    }
-
-    function focusTree(key) {
-      var target = key != null ? key : state.treeFocus;
-      var item = treeEl.querySelector('[data-key="' + target.replace(/"/g, '\\"') + '"]') || treeEl.querySelector('[role="treeitem"]');
-      if (!item) return;
-      treeEl.querySelectorAll('[role="treeitem"]').forEach(function (node) {
-        node.tabIndex = node === item ? 0 : -1;
+      var facts = el('dl', 'facts');
+      var total = entry.files.reduce(function (sum, f) { return sum + byteLength(f.content); }, 0);
+      [['Category', entry.category], ['Files', filesLabel(entry) + ' · ' + formatBytes(total)], ['Runs', 'Manual. Drafts only'], ['Status', 'Unofficial adaptation']].forEach(function (pair) {
+        var row = el('div');
+        row.append(el('dt', null, pair[0]), el('dd', null, pair[1]));
+        facts.append(row);
       });
-      state.treeFocus = item.getAttribute('data-key');
-      item.focus({ preventScroll: true });
-      if (typeof item.scrollIntoView === 'function') item.scrollIntoView({ block: 'nearest' });
-    }
+      ovGrid.append(ovText, facts);
+      overview.append(ovHead, ovGrid);
 
-    function toggleDir(key, open) {
-      var isOpen = !state.collapsedDirs.has(key);
-      var want = open == null ? !isOpen : open;
-      if (want === isOpen) return false;
-      if (want) state.collapsedDirs.delete(key);
-      else state.collapsedDirs.add(key);
-      state.treeFocus = key;
-      renderTree();
-      focusTree(key);
-      return true;
-    }
-
-    treeEl.addEventListener('click', function (event) {
-      var item = event.target && event.target.closest ? event.target.closest('[role="treeitem"]') : null;
-      if (!item) return;
-      var key = item.getAttribute('data-key');
-      if (key !== '' && tree.nodes[key] && tree.nodes[key].type === 'dir') {
-        toggleDir(key);
-        return;
-      }
-      openTreeKey(key);
-      focusTree(key);
-    });
-
-    treeEl.addEventListener('keydown', function (event) {
-      var item = event.target && event.target.closest ? event.target.closest('[role="treeitem"]') : null;
-      if (!item) return;
-      var key = item.getAttribute('data-key');
-      var keys = treeKeys();
-      var index = keys.indexOf(key);
-      var node = key === '' ? null : tree.nodes[key];
-      var isDir = key === '' || (node && node.type === 'dir');
-      var next = null;
-      if (event.key === 'ArrowDown') next = Math.min(index + 1, keys.length - 1);
-      else if (event.key === 'ArrowUp') next = Math.max(index - 1, 0);
-      else if (event.key === 'Home') next = 0;
-      else if (event.key === 'End') next = keys.length - 1;
-      if (next != null) {
-        event.preventDefault();
-        var nk = keys[next];
-        if (nk === '' || tree.nodes[nk].type === 'file') openTreeKey(nk);
-        focusTree(nk);
-        return;
-      }
-      if (event.key === 'ArrowRight') {
-        event.preventDefault();
-        if (isDir && state.collapsedDirs.has(key)) toggleDir(key, true);
-        else if (isDir && keys[index + 1] != null && index + 1 < keys.length) {
-          var child = keys[index + 1];
-          if (tree.nodes[child].type === 'file') openTreeKey(child);
-          focusTree(child);
-        }
-        return;
-      }
-      if (event.key === 'ArrowLeft') {
-        event.preventDefault();
-        if (isDir && key !== '' && !state.collapsedDirs.has(key)) toggleDir(key, false);
-        else if (key === '') {
-          if (isNarrow()) showList();
-          else focusRow(state.activeId);
-        } else {
-          var parent = node.parent || '';
-          if (parent === '') openTreeKey('');
-          focusTree(parent);
-        }
-        return;
-      }
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        if (key !== '' && isDir) toggleDir(key);
-        else {
-          openTreeKey(key);
-          focusTree(key);
-          if (event.key === 'Enter' && previewEl) previewEl.focus();
-        }
-        return;
-      }
-      if (event.key === 'Escape' && isNarrow()) {
-        event.preventDefault();
-        showList();
-        return;
-      }
-      if (isTypeKey(event)) {
-        var labels = keys.map(function (k) { return k === '' ? entryById[state.activeId].name : tree.nodes[k].name; });
-        var hit = typeahead(event.key, labels, index);
-        if (hit !== -1) {
-          event.preventDefault();
-          var hk = keys[hit];
-          if (hk === '' || tree.nodes[hk].type === 'file') openTreeKey(hk);
-          focusTree(hk);
-        }
-      }
-    });
-
-    if (modeEl) {
-      modeEl.addEventListener('click', function (event) {
-        var button = event.target && event.target.closest ? event.target.closest('button[data-mode]') : null;
-        if (!button) return;
-        state.mode = button.getAttribute('data-mode');
-        renderPreview();
+      var files = el('section', 'detail-section');
+      files.setAttribute('aria-labelledby', 'files-title');
+      var fHead = el('div', 'block-head');
+      var fTitle = el('h2', 'heading', 'Files');
+      fTitle.id = 'files-title';
+      fHead.append(fTitle, el('p', 'block-note', "What lands in the Captain's Drive"));
+      var list = el('div', 'files');
+      entry.files.forEach(function (file, i) {
+        var d = el('details', 'file');
+        if (i === 0) d.open = true;
+        var sum = el('summary');
+        var label = el('span', 'file-path');
+        label.innerHTML = icon('file');
+        label.append(el('code', null, file.path));
+        sum.append(label, el('span', 'file-role', fileRole(file.path)), el('span', 'file-size tnum', formatBytes(byteLength(file.content))));
+        var bodyWrap = el('div', 'file-body');
+        var tools = el('div', 'file-tools');
+        var copy = el('button', 'btn sm');
+        copy.type = 'button';
+        copy.dataset.action = 'copy-file';
+        copy.dataset.target = entry.id;
+        copy.dataset.path = file.path;
+        copy.innerHTML = icon('copy') + '<span>Copy ' + file.path.split('/').pop() + '</span>';
+        tools.append(copy);
+        bodyWrap.append(tools, renderMarkdown(file.content));
+        d.append(sum, bodyWrap);
+        list.append(d);
       });
-    }
+      files.append(fHead, list);
 
-    previewEl.addEventListener('click', function (event) {
-      var action = event.target && event.target.closest ? event.target.closest('[data-action]') : null;
-      if (!action) return;
-      var entry = entryById[state.activeId];
-      if (!entry) return;
-      if (action.getAttribute('data-action') === 'toggle-select') {
-        toggleSelect(entry.id);
-      } else if (action.getAttribute('data-action') === 'copy-one') {
-        copyText(buildPrompt([entry], { project: projectEl ? projectEl.value : '' }), function (ok) {
-          if (ok) toast('Install prompt copied', 'For ' + entry.name + '. Paste it into a Capy thread; nothing is installed yet');
-          else toast('Could not copy', 'Your browser blocked the clipboard. Use Install prompt to select it by hand');
-        });
+      var source = el('section', 'detail-section source-box');
+      source.setAttribute('aria-labelledby', 'src-title');
+      var sTitle = el('h2', 'heading', 'Source and credit');
+      sTitle.id = 'src-title';
+      var sText = el('p');
+      sText.textContent = 'An independent Capy adaptation of a public bot by Lauren Tan (@poteto). It is not her configuration, and neither she nor Capy reviewed or endorses it. Templates that lose a capability in the move say so in their skill.';
+      source.append(sTitle, sText);
+      if (entry.source && entry.source.url) {
+        var sLink = el('a', 'btn', 'Open the original');
+        sLink.href = entry.source.url;
+        sLink.target = '_blank';
+        sLink.rel = 'noopener noreferrer';
+        sLink.insertAdjacentHTML('beforeend', icon('out'));
+        source.append(sLink);
       }
-    });
 
-    previewEl.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' || (event.key === 'ArrowLeft' && event.target === previewEl)) {
-        event.preventDefault();
-        focusTree();
-      }
-    });
-
-    if (copyFileEl) {
-      copyFileEl.addEventListener('click', function () {
-        var entry = entryById[state.activeId];
-        if (!entry) return;
-        var file = currentFile();
-        var text = file ? file.content : buildPrompt([entry], { project: projectEl ? projectEl.value : '' });
-        copyText(text, function (ok) {
-          if (!ok) {
-            toast('Could not copy', 'Your browser blocked the clipboard. Switch to Source and select the text');
-            return;
-          }
-          toast(file ? 'Copied ' + file.path.split('/').pop() : 'Install prompt copied', file ? formatBytes(byteLength(file.content)) + ' from ' + entry.name : 'For ' + entry.name + '. Nothing is installed yet');
-        });
+      var i = orderOf[entry.id];
+      var pager = el('nav', 'pager');
+      pager.setAttribute('aria-label', 'More Captains');
+      [[entries[(i - 1 + entries.length) % entries.length], 'Previous', 'back'], [entries[(i + 1) % entries.length], 'Next', 'next']].forEach(function (p) {
+        var a = el('a', 'pager-link ' + p[2]);
+        a.href = captainHref(p[0].id);
+        var face = el('span', 'pager-face');
+        face.innerHTML = avatarSvg(p[0], orderOf[p[0].id]);
+        var text = el('span', 'pager-text');
+        text.append(el('span', 'eyebrow', p[1]), el('span', 'pager-name', p[0].name));
+        a.append(face, text);
+        pager.append(a);
       });
+
+      wrap.append(hero, overview, files, source, pager);
+      root.append(wrap);
+      syncDetailAction();
     }
 
-    if (backEl) backEl.addEventListener('click', showList);
+    function renderInstall() {
+      var list = selectedEntries();
+      $('install-empty').hidden = list.length > 0;
+      $('install-body').hidden = list.length === 0;
+      $('install-title').textContent = list.length ? 'Your crew of ' + list.length : 'Your crew';
+      var picked = $('picked');
+      picked.replaceChildren.apply(picked, list.map(function (entry) {
+        var li = el('li', 'chip');
+        var face = el('span', 'chip-face');
+        face.innerHTML = avatarSvg(entry, orderOf[entry.id]);
+        var name = el('a', null, entry.name);
+        name.href = captainHref(entry.id);
+        var rm = el('button', 'chip-x');
+        rm.type = 'button';
+        rm.dataset.action = 'remove';
+        rm.dataset.target = entry.id;
+        rm.setAttribute('aria-label', 'Remove ' + entry.name);
+        rm.innerHTML = icon('x');
+        li.append(face, name, rm);
+        return li;
+      }));
+      var text = buildPrompt(list, { project: projectEl.value });
+      promptEl.value = text;
+      $('prompt-size').textContent = text ? formatBytes(byteLength(text)) + ' · ' + text.split('\n').length + ' lines' : '';
+    }
 
-    /* ---------- clipboard and dialog ---------- */
+    function whereToPaste() {
+      var projectName = projectEl.value.trim();
+      return projectName ? 'Paste it into a new thread inside "' + projectName + '"' : 'Paste it into a thread with no project';
+    }
 
     function legacyCopyText(text) {
-      var area = doc.createElement('textarea');
+      var area = el('textarea');
       area.value = text;
       area.setAttribute('readonly', '');
       area.style.position = 'fixed';
@@ -1453,253 +1056,176 @@
         return;
       }
       if (global.navigator && global.navigator.clipboard && typeof global.navigator.clipboard.writeText === 'function') {
-        global.navigator.clipboard.writeText(text).then(
-          function () {
-            done(true);
-          },
-          function () {
-            done(legacyCopyText(text));
-          }
-        );
+        global.navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(legacyCopyText(text)); });
         return;
       }
       done(legacyCopyText(text));
     }
 
-    function dialogOpen(dialog) {
-      return !!dialog && (dialog.open || dialog.hasAttribute('open'));
+    function copyPrompt(list) {
+      if (!list.length) {
+        setStatus('Select at least one Captain first');
+        return;
+      }
+      copyText(buildPrompt(list, { project: projectEl.value }), function (ok) {
+        if (ok) toast('Install prompt copied', plural(list.length, 'Captain') + '. ' + whereToPaste() + '. Nothing is installed yet');
+        else if (state.route.view === 'install') {
+          promptEl.focus();
+          promptEl.select();
+          toast('Copy was blocked', 'The prompt is selected. Press Ctrl or Cmd C');
+        } else toast('Copy was blocked', 'Open Review prompt and copy it from there');
+      });
     }
 
-    function showDialog(dialog, opener) {
-      if (!dialog) return;
-      dialog.__crewReturnFocus = opener || doc.activeElement;
-      if (typeof dialog.showModal === 'function') {
-        if (!dialogOpen(dialog)) {
-          try {
-            dialog.showModal();
-          } catch (error) {
-            dialog.setAttribute('open', '');
-          }
+    function show(view) {
+      Object.keys(views).forEach(function (key) {
+        var on = key === view;
+        views[key].hidden = !on;
+        if (on) {
+          views[key].classList.remove('enter');
+          void views[key].offsetWidth;
+          views[key].classList.add('enter');
         }
+      });
+    }
+
+    function route() {
+      var prev = state.route;
+      var next = parseRoute(global.location.hash);
+      if (prev.view === 'index' && next.view !== 'index') state.indexScroll = global.scrollY || 0;
+      state.route = next;
+      show(next.view);
+      if (next.view === 'captain') {
+        state.lastCaptain = next.id;
+        renderCaptain(next.id);
+        global.scrollTo(0, 0);
+        focusQuiet(views.captain.querySelector('h1'));
+      } else if (next.view === 'install') {
+        doc.title = 'Install prompt · Crew Library';
+        renderInstall();
+        global.scrollTo(0, 0);
+        focusQuiet($('install-title'));
       } else {
-        dialog.setAttribute('open', '');
-      }
-    }
-
-    function closeDialog(dialog) {
-      if (!dialog) return;
-      if (typeof dialog.close === 'function' && dialogOpen(dialog)) {
-        dialog.close();
-        return;
-      }
-      dialog.removeAttribute('open');
-      restoreFocus(dialog);
-    }
-
-    function restoreFocus(dialog) {
-      if (!dialog) return;
-      var target = dialog.__crewReturnFocus;
-      dialog.__crewReturnFocus = null;
-      if (target && typeof target.focus === 'function' && doc.contains(target) && !target.disabled) target.focus();
-      else if (state.activeId) focusRow(state.activeId);
-    }
-
-    function wireDialog(dialog) {
-      if (!dialog) return;
-      dialog.addEventListener('close', function () {
-        restoreFocus(dialog);
-      });
-    }
-
-    function syncInstallPrompt() {
-      if (!installPromptEl) return;
-      installPromptEl.value = buildPrompt(selectedEntries(), {
-        project: projectEl ? projectEl.value : ''
-      });
-    }
-
-    function whereToPaste() {
-      var projectName = projectEl ? projectEl.value.trim() : '';
-      return projectName
-        ? 'Paste it into a new thread inside "' + projectName + '"'
-        : 'Paste it into a thread with no project';
-    }
-
-    function openInstall() {
-      if (!state.selection.size) {
-        setStatus('Select at least one Captain before building an install prompt');
-        return;
-      }
-      syncInstallPrompt();
-      showDialog(installDialog, openInstallEl);
-      if (installPromptEl && typeof installPromptEl.focus === 'function') {
-        installPromptEl.focus();
-        try {
-          installPromptEl.setSelectionRange(0, 0);
-          installPromptEl.scrollTop = 0;
-        } catch (error) {
-          /* older engines cannot programmatically select a textarea range */
+        doc.title = 'Crew Library · Captain templates';
+        syncPicked(views.index);
+        if (prev.view !== 'index') {
+          global.scrollTo(0, state.indexScroll);
+          var target = state.lastCaptain && views.index.querySelector('.name a[data-open="' + cssEscape(state.lastCaptain) + '"]');
+          if (target) focusQuiet(target);
         }
       }
-      setStatus('Install prompt ready for ' + plural(state.selection.size, 'Captain') + '. ' + whereToPaste() + '. Clipboard text only; nothing is provisioned yet');
+      renderTray();
     }
 
-    function copyPrompt() {
-      if (!installPromptEl) return;
-      var text = installPromptEl.value;
-      if (!text) {
-        setStatus('There is no install prompt to copy yet');
-        return;
+    function cssEscape(value) {
+      return global.CSS && global.CSS.escape ? global.CSS.escape(value) : String(value).replace(/["\\]/g, '\\$&');
+    }
+
+    function focusQuiet(node) {
+      if (!node) return;
+      try {
+        node.focus({ preventScroll: true });
+      } catch (error) {
+        node.focus();
       }
-      copyText(text, function (copied) {
-        if (copied) {
-          toast('Install prompt copied', whereToPaste() + '. Nothing is installed yet');
-          var label = copyPromptEl && copyPromptEl.querySelector('.label');
-          if (label) {
-            if (copyTimer) global.clearTimeout(copyTimer);
-            label.textContent = 'Copied';
-            copyTimer = global.setTimeout(function () {
-              label.textContent = 'Copy prompt';
-            }, 2000);
-          }
-          return;
-        }
-        installPromptEl.focus();
-        installPromptEl.select();
-        setStatus('Copy did not work in this browser. The prompt is selected; press Control or Command C to copy it');
-      });
     }
 
-    function copySelected() {
-      var list = selectedEntries();
-      if (!list.length) return;
-      copyText(buildPrompt(list, { project: projectEl ? projectEl.value : '' }), function (ok) {
-        if (ok) toast('Install prompt copied', plural(list.length, 'Captain') + '. ' + whereToPaste() + '; nothing is installed yet');
-        else openInstall();
-      });
+    function setQuery(value) {
+      state.query = value;
+      applyFilters();
     }
 
-    /* ---------- tabs, search, global keys ---------- */
-
-    function selectTab(tab, focus) {
-      tabs.forEach(function (t) {
-        var on = t === tab;
-        t.setAttribute('aria-selected', on ? 'true' : 'false');
-        t.tabIndex = on ? 0 : -1;
-        var panel = byId(t.getAttribute('aria-controls'));
-        if (panel) panel.hidden = !on;
-      });
-      if (focus) tab.focus();
+    function announceResults() {
+      var n = filterEntries(entries, { query: state.query, category: state.category }).length;
+      setStatus(n ? plural(n, 'Captain') + ' shown' : 'No Captains match');
     }
 
-    tabs.forEach(function (tab, index) {
-      tab.addEventListener('click', function () {
-        selectTab(tab, false);
-      });
-      tab.addEventListener('keydown', function (event) {
-        var next = null;
-        if (event.key === 'ArrowRight') next = (index + 1) % tabs.length;
-        else if (event.key === 'ArrowLeft') next = (index - 1 + tabs.length) % tabs.length;
-        else if (event.key === 'Home') next = 0;
-        else if (event.key === 'End') next = tabs.length - 1;
-        if (next != null) {
-          event.preventDefault();
-          selectTab(tabs[next], true);
-        }
-      });
+    doc.addEventListener('change', function (event) {
+      var t = event.target;
+      if (t && t.matches && t.matches('input[type="checkbox"][data-id]')) {
+        setSelected(t.dataset.id, t.checked);
+        setStatus((t.checked ? 'Selected ' : 'Removed ') + byId[t.dataset.id].name + '. ' + plural(state.selection.size, 'Captain') + ' selected');
+      }
     });
 
-    if (searchEl) {
-      searchEl.addEventListener('input', applyFilters);
-      searchEl.addEventListener('keydown', function (event) {
-        if (event.key === 'ArrowDown') {
-          event.preventDefault();
-          if (state.order.length) activate(state.order.indexOf(state.activeId) !== -1 ? state.activeId : state.order[0], { focus: true });
-        } else if (event.key === 'Escape') {
-          if (searchEl.value) {
-            event.preventDefault();
-            searchEl.value = '';
-            applyFilters();
-          } else if (state.activeId) {
-            focusRow(state.activeId);
-          }
-        } else if (event.key === 'Enter') {
-          event.preventDefault();
-          if (state.order.length) activate(state.order[0], { focus: true, open: true });
-        }
-      });
-    }
+    doc.addEventListener('click', function (event) {
+      var btn = event.target.closest && event.target.closest('[data-action]');
+      if (!btn) return;
+      var id = btn.dataset.target;
+      var action = btn.dataset.action;
+      if (action === 'toggle') {
+        var on = !state.selection.has(id);
+        setSelected(id, on);
+        setStatus((on ? 'Selected ' : 'Removed ') + byId[id].name + '. ' + plural(state.selection.size, 'Captain') + ' selected');
+      } else if (action === 'copy-one') {
+        copyPrompt([byId[id]]);
+      } else if (action === 'copy-file') {
+        var file = byId[id].files.filter(function (f) { return f.path === btn.dataset.path; })[0];
+        copyText(file && file.content, function (ok) {
+          if (ok) toast('Copied ' + file.path.split('/').pop(), formatBytes(byteLength(file.content)) + ' from ' + byId[id].name);
+          else toast('Copy was blocked', 'Select the text in the file instead');
+        });
+      } else if (action === 'remove') {
+        var name = byId[id].name;
+        setSelected(id, false);
+        setStatus('Removed ' + name);
+        var nextX = $('picked').querySelector('.chip-x');
+        focusQuiet(nextX || $('install-title'));
+      }
+    });
+
+    searchEl.addEventListener('input', function () {
+      setQuery(searchEl.value);
+      clearTimeout(searchEl._t);
+      searchEl._t = setTimeout(announceResults, 350);
+    });
+    searchEl.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && searchEl.value) {
+        event.preventDefault();
+        searchEl.value = '';
+        setQuery('');
+        announceResults();
+      }
+    });
+    categoryEl.addEventListener('change', function () {
+      state.category = categoryEl.value;
+      applyFilters();
+      announceResults();
+    });
+    $('clear-filters').addEventListener('click', function () {
+      searchEl.value = '';
+      categoryEl.value = ALL_CATEGORIES;
+      state.query = '';
+      state.category = ALL_CATEGORIES;
+      applyFilters();
+      searchEl.focus();
+      setStatus('Search cleared');
+    });
+    $('tray-clear').addEventListener('click', clearSelection);
+    $('tray-copy').addEventListener('click', function () { copyPrompt(selectedEntries()); });
+    $('copy-prompt').addEventListener('click', function () { copyPrompt(selectedEntries()); });
+    projectEl.addEventListener('input', renderInstall);
 
     doc.addEventListener('keydown', function (event) {
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
       var t = event.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
-      if (dialogOpen(installDialog) || !searchEl) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       event.preventDefault();
-      selectTab(tabs[0], false);
-      if (isNarrow()) showList();
+      if (state.route.view !== 'index') global.location.hash = '#/';
       searchEl.focus();
       searchEl.select();
     });
 
-    if (categoryEl) {
-      categoryEl.addEventListener('change', function () {
-        setCategory(categoryEl.value);
-      });
-    }
-    doc.querySelectorAll('.sidebar').forEach(function (sidebar) {
-      sidebar.addEventListener('click', function (event) {
-        var button = event.target && event.target.closest ? event.target.closest('[data-category]') : null;
-        if (button) setCategory(button.getAttribute('data-category'));
-      });
+    global.addEventListener('hashchange', route);
+    global.addEventListener('pageshow', function () {
+      state.selection = loadSelection();
+      syncPicked();
+      renderTray();
     });
-    if (clearFiltersEl) {
-      clearFiltersEl.addEventListener('click', function () {
-        if (searchEl) searchEl.value = '';
-        setCategory(ALL_CATEGORIES);
-        if (searchEl) searchEl.focus();
-        setStatus('Filters cleared');
-      });
-    }
-    if (selectVisibleEl) selectVisibleEl.addEventListener('click', selectShown);
-    if (copySelectedEl) copySelectedEl.addEventListener('click', copySelected);
-    if (clearSelectionEl) {
-      clearSelectionEl.addEventListener('click', function () {
-        clearSelection();
-        if (state.activeId) focusRow(state.activeId);
-      });
-    }
-    if (bulkBarEl) {
-      bulkBarEl.addEventListener('animationend', function () {
-        bulkBarEl.classList.remove('entering');
-      });
-    }
-    if (openInstallEl) openInstallEl.addEventListener('click', openInstall);
-    if (copyPromptEl) copyPromptEl.addEventListener('click', copyPrompt);
-    if (projectEl) {
-      projectEl.addEventListener('input', function () {
-        if (dialogOpen(installDialog)) syncInstallPrompt();
-      });
-    }
-    if (closeInstallEl) {
-      closeInstallEl.addEventListener('click', function () {
-        closeDialog(installDialog);
-      });
-    }
-    wireDialog(installDialog);
 
-    if (narrowQuery && typeof narrowQuery.addEventListener === 'function') {
-      narrowQuery.addEventListener('change', function () {
-        if (!isNarrow() && appEl) appEl.setAttribute('data-view', 'list');
-      });
-    }
-
-    readHash();
     renderCategories();
     applyFilters();
-    renderInspector();
-    var initialRow = rowFor(state.activeId);
-    if (initialRow && typeof initialRow.scrollIntoView === 'function') initialRow.scrollIntoView({ block: 'nearest' });
+    route();
     doc.body.classList.add('ready');
   }
 
@@ -1717,7 +1243,9 @@
     formatBytes: formatBytes,
     byteLength: byteLength,
     parseMarkdown: parseMarkdown,
-    parseInline: parseInline
+    parseInline: parseInline,
+    parseRoute: parseRoute,
+    avatarSvg: avatarSvg
   };
 
   global.CrewLibrary = api;

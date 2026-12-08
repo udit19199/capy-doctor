@@ -57,9 +57,11 @@ Credit is repeated inside each template. Every AGENTS.md opens with "Inspired by
 python3 -m http.server --directory crew-library 4173
 ```
 
-Open http://localhost:4173. The server serves that folder, so the page must live in it; with no `index.html` there yet, the server lists the directory instead. `catalog.js` is a plain script that sets `window.CREW_LIBRARY_CATALOG`, so any static page in that folder can load it without a build step.
+Open http://localhost:4173. The site is static: `index.html`, `styles.css`, `app.js`, the plain `catalog.js` data script that sets `window.CREW_LIBRARY_CATALOG`, and self-hosted OFL fonts in `fonts/` (licenses and sources in `fonts/README.md`). No build step, no login, no API calls, and nothing installs from it.
 
-Pick one template or several. The catalog is plain data, so a page can offer a filter over `category`, `tags`, or the source, and copy the selected entries' files.
+- **Browse.** Search covers names, descriptions, tags, and file paths; the category menu narrows further. Four featured Captains lead the page, the rest follow as a list.
+- **Read.** Each Captain has its own shareable page at `#/captain/<id>` with its overview, every file as a disclosure you can read or copy, and a link to its public source.
+- **Pick and copy.** Tick a Captain's box (shown on hover, keyboard focus, selection, or always on touch). The selection survives search, filtering, page changes, and reloads in the same tab. Copy the combined prompt from the selection bar, or review it first at `#/install`, where you can name a target project.
 
 ## Install a template
 

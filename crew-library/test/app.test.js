@@ -13,7 +13,9 @@ const {
   fileKind,
   formatBytes,
   parseMarkdown,
-  parseInline
+  parseInline,
+  parseRoute,
+  avatarSvg
 } = require('../app.js');
 
 const catalog = [
@@ -362,4 +364,23 @@ test('inline markdown keeps only https links', () => {
     { type: 'text', text: 'y' },
     { type: 'text', text: ')' }
   ]);
+});
+
+test('hash routes open a Captain page, the install page, or the index', () => {
+  assert.deepEqual(parseRoute('#/captain/dr-eggbot'), { view: 'captain', id: 'dr-eggbot' });
+  assert.deepEqual(parseRoute('#/captain/%ED%85%8C'), { view: 'captain', id: '\uD14C' });
+  assert.deepEqual(parseRoute('#/captain/%E0%A4%A'), { view: 'captain', id: '%E0%A4%A' });
+  assert.deepEqual(parseRoute('#/install'), { view: 'install' });
+  assert.deepEqual(parseRoute(''), { view: 'index' });
+  assert.deepEqual(parseRoute('#/captain/a/b'), { view: 'index' });
+});
+
+test('every catalog Captain gets a distinct inline avatar', () => {
+  const real = normalizeEntries(require('../catalog.js'));
+  const svgs = real.map((entry, i) => avatarSvg(entry, i));
+  assert.equal(new Set(svgs).size, real.length);
+  svgs.forEach((svg) => {
+    assert.match(svg, /^<svg class="face"/);
+    assert.doesNotMatch(svg, /<(script|image|foreignObject)|href=/);
+  });
 });
