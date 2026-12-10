@@ -1011,7 +1011,7 @@ var SECRETS = [
   /github_pat_[A-Za-z0-9_]{22,}/g,
   /glpat-[A-Za-z0-9_-]{20,}/g,
   /npm_[A-Za-z0-9]{36}/g,
-  /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{32,}/g,
+  /\bsk-(?:proj-|ant-)?(?=[A-Za-z0-9_-]*\d)[A-Za-z0-9_-]{32,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /AIza[0-9A-Za-z_-]{35}/g,
   /xox[abposr]-[A-Za-z0-9-]{10,}/g,

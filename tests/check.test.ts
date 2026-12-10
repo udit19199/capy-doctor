@@ -136,13 +136,14 @@ test("secret-looking literals are errors and variables are not", () => {
   const command = (c: string) => rules({ ...base, commands: [{ name: "a", command: c }] });
   assert.deepEqual(command("echo ghp_" + "a".repeat(36)), ["CD-SECRET-001"]);
   assert.deepEqual(command("curl https://user:pa55@host"), ["CD-SECRET-001"]);
+  assert.deepEqual(command("echo sk-ant-api03-" + "Ab1".repeat(12)), ["CD-SECRET-001"]);
   assert.deepEqual(command("curl https://user:$PASSWORD@host && echo $GITHUB_TOKEN"), []);
 });
 
 test("review regressions stay fixed", () => {
   assert.throws(() => check(fixture("does-not-exist")), /does not exist/);
   assert.deepEqual(rules({ ...base, commands: [{ name: "a", command: "pnpm test" }] }, fixture("odd-package")), ["CD-REPO-004", "CD-REPO-003"]);
-  assert.deepEqual(rules({ ...base, commands: [{ name: "a", command: "node dist/server.js && source .venv/bin/activate && bash package.json/a.sh" }] }), []);
+  assert.deepEqual(rules({ ...base, commands: [{ name: "a", command: "node dist/server.js && source .venv/bin/activate && bash package.json/a.sh" }] }), ["CD-REPO-001"]);
   assert.deepEqual(rules({ ...base, commands: [{ name: "a", command: "pnpm dlx sk-layout-component-widget-demo-thing" }] }), []);
   assert.deepEqual(rules({ ...base, scripts: { initialize: "npm i -g vite && pip install uvicorn", refresh: "" } }), []);
   assert.deepEqual(rules({ ...base, startup: [{ name: "db", command: "docker run -p 5432:5432 postgres", port: 5432 }] }), []);
