@@ -1,0 +1,29 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build && git diff --exit-code dist
+      - uses: ./
+        with:
+          path: tests/fixtures/docs-example
+      - id: broken
+        uses: ./
+        continue-on-error: true
+        with:
+          path: tests/fixtures/broken
+      - run: test "${{ steps.broken.outcome }}" = failure && test "${{ steps.broken.outputs.error-count }}" = 10

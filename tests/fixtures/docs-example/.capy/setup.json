@@ -1,0 +1,14 @@
+{
+  "$schema": "https://api.capy.ai/schemas/setup.v1.json",
+  "format_version": 1,
+  "scripts": {
+    "initialize": "pnpm install --frozen-lockfile",
+    "refresh": "pnpm install --frozen-lockfile"
+  },
+  "timeouts": { "initialize": 900 },
+  "startup": [
+    { "name": "db", "command": "docker compose up -d --wait postgres" },
+    { "name": "web", "command": "pnpm dev", "port": 3000 }
+  ],
+  "commands": [{ "name": "test", "command": "pnpm test", "icon": "task" }]
+}
