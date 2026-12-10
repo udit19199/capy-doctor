@@ -5,7 +5,7 @@ import { appendFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 // src/check.ts
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 
 // node_modules/jsonc-parser/lib/esm/impl/scanner.js
@@ -1011,7 +1011,7 @@ var SECRETS = [
   /github_pat_[A-Za-z0-9_]{22,}/g,
   /glpat-[A-Za-z0-9_-]{20,}/g,
   /npm_[A-Za-z0-9]{36}/g,
-  /sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}/g,
+  /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{32,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /AIza[0-9A-Za-z_-]{35}/g,
   /xox[abposr]-[A-Za-z0-9-]{10,}/g,
@@ -1025,11 +1025,12 @@ var HEAVY = /\bplaywright\s+install\b|\bapt(?:-get)?\s+install\b|\b(?:cargo|go|s
 var JS_INSTALL = /\b(?:npm|pnpm|bun)\s+(?:install|ci|i)\b|\byarn(?:\s+install)?\s*(?:$|&&|;|\n|--)/m;
 var PORT_FLAG = /(?:--port[=\s]+|(?:^|\s)-p\s+|\bPORT=)(\d+)\b/;
 function check(target, requireSetup = false) {
-  const stat = existsSync(target) ? lstatSync(target) : void 0;
+  const stat = statSync(target, { throwIfNoEntry: false });
+  if (!stat) throw new Error(`${target} does not exist`);
   const setupPath = stat?.isFile() ? resolve(target) : join(resolve(target), SETUP);
   const root = stat?.isFile() ? dirname(setupPath).endsWith(sep + ".capy") ? dirname(dirname(setupPath)) : dirname(setupPath) : resolve(target);
   const file = relative(root, setupPath);
-  if (!existsSync(setupPath)) {
+  if (!lstatSync(setupPath, { throwIfNoEntry: false })) {
     const finding = requireSetup ? { ruleId: "CD-SETUP-001", severity: "error", message: "No " + SETUP + " found and --require-setup is set.", docs: DOCS["CD-SETUP-001"], file } : { ruleId: "CD-SETUP-001", severity: "info", message: "No " + SETUP + " found; nothing to check.", docs: DOCS["CD-SETUP-001"], file };
     return { setupFound: false, findings: [finding] };
   }
@@ -1054,7 +1055,6 @@ function validate(text, root, file = SETUP) {
     add("CD-SCHEMA-003", "error", "The setup file must be a JSON object.", tree.offset);
     return findings;
   }
-  const keyNode = (node, key) => node.children?.find((p) => p.children?.[0].value === key);
   const unknownKeys = (node, allowed, where) => {
     for (const prop of node.children ?? []) {
       const key = String(prop.children?.[0].value);
@@ -1150,7 +1150,7 @@ function validate(text, root, file = SETUP) {
   }
   for (const e of entries) {
     const flag = e.command.match(PORT_FLAG);
-    if (flag && e.port !== void 0 && Number(flag[1]) !== e.port) add("CD-PORT-004", "error", '"' + e.name + '" declares port ' + e.port + " but its command uses " + flag[1] + ".", e.node.offset);
+    if (flag && !/\bdocker\b/.test(e.command) && e.port !== void 0 && Number(flag[1]) !== e.port) add("CD-PORT-004", "error", '"' + e.name + '" declares port ' + e.port + " but its command uses " + flag[1] + ".", e.node.offset);
   }
   for (const e of entries.filter((e2) => e2.list === "startup")) {
     if (INSTALL.test(e.command) || BUILD.test(e.command)) add("CD-START-001", "warning", 'Startup entry "' + e.name + '" looks like it installs, builds, or migrates; that belongs in initialize or a command.', e.node.offset);
@@ -1159,19 +1159,20 @@ function validate(text, root, file = SETUP) {
   }
   for (const phase of PHASES) {
     const s = scripts[phase];
-    if (s && DEV.test(s.text)) add("CD-LIFE-001", "warning", "scripts." + phase + " looks like it starts a dev server; a phase never starts a server, and it is killed at its timeout.", s.node.offset);
+    if (s && s.text.split(/\n|&&|\|\||;/).some((part) => DEV.test(part) && !INSTALL.test(part))) add("CD-LIFE-001", "warning", "scripts." + phase + " looks like it starts a dev server; a phase never starts a server, and it is killed at its timeout.", s.node.offset);
   }
   if (scripts.initialize && scripts.refresh) {
     const heavy = scripts.refresh.text.match(HEAVY);
     if (heavy && scripts.initialize.text.includes(heavy[0]) && !/\bif\b|\[\[?\s|\|\|\s*exit\b/.test(scripts.refresh.text)) add("CD-LIFE-002", "info", 'scripts.refresh repeats "' + heavy[0] + '" from initialize; refresh runs on most boots, so keep it to what a moved checkout needs.', scripts.refresh.node.offset);
   }
+  const ignored = /* @__PURE__ */ new Set(["node_modules", ".venv", "venv", "dist", "build", "out", "target", ...existsSync(join(root, ".gitignore")) ? readFileSync(join(root, ".gitignore"), "utf8").split("\n").map((l) => l.trim().replace(/^\/|\/$/g, "")) : []]);
   const exists = (rel) => {
     const p = resolve(root, rel);
-    return relative(root, p).startsWith("..") || lstatSync(p, { throwIfNoEntry: false }) !== void 0;
+    return !p.startsWith(root + sep) || ignored.has(rel.replace(/^\.\//, "").split("/")[0]) || ignored.has(rel.replace(/^\.\//, "")) || existsSync(p);
   };
   const pkgPath = join(root, "package.json");
   const pkg = existsSync(pkgPath) && realpathSync(pkgPath).startsWith(realpathSync(root) + sep) ? safeJson(readFileSync(pkgPath, "utf8")) : void 0;
-  const pkgScripts = pkg && (pkg.scripts ?? {});
+  const pkgScripts = pkg === void 0 ? void 0 : pkg.scripts;
   const locks = Object.entries(LOCKS).filter(([, names]) => names.some((n) => existsSync(join(root, n)))).map(([pm]) => pm);
   const commands = [
     ...PHASES.flatMap((p) => scripts[p] ? [{ text: scripts[p].text, offset: scripts[p].node.offset }] : []),
@@ -1206,7 +1207,9 @@ function validate(text, root, file = SETUP) {
 }
 function safeJson(text) {
   try {
-    return JSON.parse(text);
+    const parsed = JSON.parse(text);
+    const scripts = typeof parsed === "object" && parsed !== null && "scripts" in parsed ? parsed.scripts : {};
+    return { scripts: typeof scripts === "object" && scripts !== null && !Array.isArray(scripts) ? scripts : {} };
   } catch {
     return void 0;
   }
@@ -1295,7 +1298,7 @@ ${USAGE}` };
   const { values, positionals } = parsed;
   if (values.help) return { code: 0, output: USAGE };
   const failOn = values["fail-on"];
-  if (!FORMATS.includes(values.format) || !(failOn in RANK) || positionals.length > 1) return { code: 2, output: USAGE };
+  if (!FORMATS.includes(values.format) || !Object.hasOwn(RANK, failOn) || positionals.length > 1) return { code: 2, output: USAGE };
   const report = check(positionals[0] ?? ".", values["require-setup"]);
   const failed = report.findings.some((f) => RANK[f.severity] >= RANK[failOn]);
   return { code: failed ? 1 : 0, output: render(report, values.format), report };
@@ -1320,6 +1323,6 @@ try {
   }
   process.exitCode = code;
 } catch (error) {
-  console.log(`::error::capy-doctor: ${error.message}`);
+  console.log(`::error::capy-doctor: ${error.message.replace(/\r?\n/g, " ")}`);
   process.exitCode = 2;
 }

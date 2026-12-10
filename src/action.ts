@@ -18,6 +18,6 @@ try {
   }
   process.exitCode = code;
 } catch (error) {
-  console.log(`::error::capy-doctor: ${(error as Error).message}`);
+  console.log(`::error::capy-doctor: ${(error as Error).message.replace(/\r?\n/g, " ")}`);
   process.exitCode = 2;
 }

@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { findNodeAtLocation, getNodeValue, parseTree, type Node, type ParseError } from "jsonc-parser";
 
@@ -71,7 +71,7 @@ const SECRETS = [
   /github_pat_[A-Za-z0-9_]{22,}/g,
   /glpat-[A-Za-z0-9_-]{20,}/g,
   /npm_[A-Za-z0-9]{36}/g,
-  /sk-(?:proj-|ant-)?[A-Za-z0-9_-]{20,}/g,
+  /\bsk-(?:proj-|ant-)?[A-Za-z0-9_-]{32,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /AIza[0-9A-Za-z_-]{35}/g,
   /xox[abposr]-[A-Za-z0-9-]{10,}/g,
@@ -89,11 +89,12 @@ type Entry = { list: "startup" | "commands"; name: string; command: string; port
 type Invocation = { pm: string; script: string };
 
 export function check(target: string, requireSetup = false): Report {
-  const stat = existsSync(target) ? lstatSync(target) : undefined;
+  const stat = statSync(target, { throwIfNoEntry: false });
+  if (!stat) throw new Error(`${target} does not exist`);
   const setupPath = stat?.isFile() ? resolve(target) : join(resolve(target), SETUP);
   const root = stat?.isFile() ? (dirname(setupPath).endsWith(sep + ".capy") ? dirname(dirname(setupPath)) : dirname(setupPath)) : resolve(target);
   const file = relative(root, setupPath);
-  if (!existsSync(setupPath)) {
+  if (!lstatSync(setupPath, { throwIfNoEntry: false })) {
     const finding: Finding = requireSetup
       ? { ruleId: "CD-SETUP-001", severity: "error", message: "No " + SETUP + " found and --require-setup is set.", docs: DOCS["CD-SETUP-001"], file }
       : { ruleId: "CD-SETUP-001", severity: "info", message: "No " + SETUP + " found; nothing to check.", docs: DOCS["CD-SETUP-001"], file };
@@ -124,7 +125,6 @@ export function validate(text: string, root: string, file = SETUP): Finding[] {
     return findings;
   }
 
-  const keyNode = (node: Node, key: string) => node.children?.find((p) => p.children?.[0].value === key);
   const unknownKeys = (node: Node, allowed: string[], where: string) => {
     for (const prop of node.children ?? []) {
       const key = String(prop.children?.[0].value);
@@ -225,7 +225,7 @@ export function validate(text: string, root: string, file = SETUP): Finding[] {
   }
   for (const e of entries) {
     const flag = e.command.match(PORT_FLAG);
-    if (flag && e.port !== undefined && Number(flag[1]) !== e.port) add("CD-PORT-004", "error", "\"" + e.name + "\" declares port " + e.port + " but its command uses " + flag[1] + ".", e.node.offset);
+    if (flag && !/\bdocker\b/.test(e.command) && e.port !== undefined && Number(flag[1]) !== e.port) add("CD-PORT-004", "error", "\"" + e.name + "\" declares port " + e.port + " but its command uses " + flag[1] + ".", e.node.offset);
   }
   for (const e of entries.filter((e) => e.list === "startup")) {
     if (INSTALL.test(e.command) || BUILD.test(e.command)) add("CD-START-001", "warning", "Startup entry \"" + e.name + "\" looks like it installs, builds, or migrates; that belongs in initialize or a command.", e.node.offset);
@@ -234,20 +234,21 @@ export function validate(text: string, root: string, file = SETUP): Finding[] {
   }
   for (const phase of PHASES) {
     const s = scripts[phase];
-    if (s && DEV.test(s.text)) add("CD-LIFE-001", "warning", "scripts." + phase + " looks like it starts a dev server; a phase never starts a server, and it is killed at its timeout.", s.node.offset);
+    if (s && s.text.split(/\n|&&|\|\||;/).some((part) => DEV.test(part) && !INSTALL.test(part))) add("CD-LIFE-001", "warning", "scripts." + phase + " looks like it starts a dev server; a phase never starts a server, and it is killed at its timeout.", s.node.offset);
   }
   if (scripts.initialize && scripts.refresh) {
     const heavy = scripts.refresh.text.match(HEAVY);
     if (heavy && scripts.initialize.text.includes(heavy[0]) && !/\bif\b|\[\[?\s|\|\|\s*exit\b/.test(scripts.refresh.text)) add("CD-LIFE-002", "info", "scripts.refresh repeats \"" + heavy[0] + "\" from initialize; refresh runs on most boots, so keep it to what a moved checkout needs.", scripts.refresh.node.offset);
   }
 
+  const ignored = new Set(["node_modules", ".venv", "venv", "dist", "build", "out", "target", ...(existsSync(join(root, ".gitignore")) ? readFileSync(join(root, ".gitignore"), "utf8").split("\n").map((l) => l.trim().replace(/^\/|\/$/g, "")) : [])]);
   const exists = (rel: string) => {
     const p = resolve(root, rel);
-    return relative(root, p).startsWith("..") || lstatSync(p, { throwIfNoEntry: false }) !== undefined;
+    return !p.startsWith(root + sep) || ignored.has(rel.replace(/^\.\//, "").split("/")[0]) || ignored.has(rel.replace(/^\.\//, "")) || existsSync(p);
   };
   const pkgPath = join(root, "package.json");
   const pkg = existsSync(pkgPath) && realpathSync(pkgPath).startsWith(realpathSync(root) + sep) ? safeJson(readFileSync(pkgPath, "utf8")) : undefined;
-  const pkgScripts = pkg && (pkg.scripts ?? {});
+  const pkgScripts = pkg === undefined ? undefined : pkg.scripts;
   const locks = Object.entries(LOCKS).filter(([, names]) => names.some((n) => existsSync(join(root, n)))).map(([pm]) => pm);
 
   const commands = [
@@ -286,9 +287,11 @@ export function validate(text: string, root: string, file = SETUP): Finding[] {
   return findings.sort((a, b) => (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0));
 }
 
-function safeJson(text: string): { scripts?: Record<string, string> } | undefined {
+function safeJson(text: string): { scripts: Record<string, unknown> } | undefined {
   try {
-    return JSON.parse(text);
+    const parsed: unknown = JSON.parse(text);
+    const scripts = typeof parsed === "object" && parsed !== null && "scripts" in parsed ? parsed.scripts : {};
+    return { scripts: typeof scripts === "object" && scripts !== null && !Array.isArray(scripts) ? (scripts as Record<string, unknown>) : {} };
   } catch {
     return undefined;
   }

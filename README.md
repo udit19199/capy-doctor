@@ -40,7 +40,7 @@ jobs:
 | `--fail-on error\|warning\|info` | `fail-on` | `error` | lowest severity that fails |
 | `--require-setup` | `require-setup` | off | a missing `.capy/setup.json` fails |
 
-Exit code 0 means nothing at or above `--fail-on`, 1 means findings, 2 means bad usage or an unreadable path. The action also writes a step summary and the outputs `setup-found`, `error-count`, `warning-count` and `info-count`.
+Exit code 0 means nothing at or above `--fail-on`, 1 means findings, 2 means bad usage or a path that does not exist or cannot be read. The action also writes a step summary and the outputs `setup-found`, `error-count`, `warning-count` and `info-count`.
 
 ```text
 $ npx github:udit19199/capy-doctor .
@@ -58,7 +58,7 @@ Capy's schema URL (`https://api.capy.ai/schemas/setup.v1.json`) returned 404 whe
 | Rule | Severity | Checks | Source |
 |---|---|---|---|
 | `CD-SETUP-001` | info, or error with `--require-setup` | no `.capy/setup.json` | [environment](https://docs.capy.ai/environment#keeping-setup-in-the-repository) |
-| `CD-JSON-001` | error | not valid JSON (comments and trailing commas included) | [environment](https://docs.capy.ai/environment#keeping-setup-in-the-repository) |
+| `CD-JSON-001` | error | not valid JSON; capy-doctor also rejects comments and trailing commas, which the docs never show | [environment](https://docs.capy.ai/environment#keeping-setup-in-the-repository) |
 | `CD-SCHEMA-001` | warning | `format_version` missing | [environment](https://docs.capy.ai/environment#keeping-setup-in-the-repository) |
 | `CD-SCHEMA-002` | error | `format_version` is not `1` | [environment](https://docs.capy.ai/environment#keeping-setup-in-the-repository) |
 | `CD-SCHEMA-003` | error | wrong type, or an entry without a non-empty `name` and `command` | [environment](https://docs.capy.ai/environment#keeping-setup-in-the-repository) |
@@ -71,7 +71,7 @@ Capy's schema URL (`https://api.capy.ai/schemas/setup.v1.json`) returned 404 whe
 | `CD-PORT-003` | error between startup entries, warning between a startup entry and a command | two entries declare one port | [environment](https://docs.capy.ai/environment#startup) |
 | `CD-PORT-004` | error | declared `port` differs from `--port`, `-p` or `PORT=` in the command | [environment](https://docs.capy.ai/environment#startup): an entry "is ready once that port is listening" |
 | `CD-NAME-001` | warning | duplicate startup or command name | [environment](https://docs.capy.ai/environment#commands): Capy launches commands by name |
-| `CD-REPO-001` | error | a script the setup runs (`bash x.sh`, `./x.sh`, `python3 x.py`, `docker compose -f x.yml`) is not in the repository | [environment](https://docs.capy.ai/environment#how-scripts-execute): scripts run from the repository directory |
+| `CD-REPO-001` | error | a script the setup runs (`bash x.sh`, `./x.sh`, `python3 x.py`, `docker compose -f x.yml`) is not in the repository; paths under `.gitignore` entries and build output folders such as `dist` and `.venv` are skipped | [environment](https://docs.capy.ai/environment#how-scripts-execute): scripts run from the repository directory |
 | `CD-REPO-002` | warning | install with a package manager whose lockfile the repository does not have | [environment](https://docs.capy.ai/environment#initialize) |
 | `CD-REPO-003` | warning | `pnpm test`, `npm run x` and the like name a script root `package.json` lacks | [environment](https://docs.capy.ai/environment#commands): "keep commands executable" |
 | `CD-REPO-004` | warning | JavaScript repository whose inline `initialize` installs nothing | [environment](https://docs.capy.ai/environment#initialize) |

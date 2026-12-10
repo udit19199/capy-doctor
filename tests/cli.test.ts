@@ -15,6 +15,7 @@ test("exit codes", () => {
   assert.equal(run([fixture("no-setup"), "--require-setup"]).code, 1);
   assert.equal(run(["--format", "xml"]).code, 2);
   assert.equal(run(["--nope"]).code, 2);
+  assert.equal(run([fixture("broken"), "--fail-on", "constructor"]).code, 2);
 });
 
 test("--fail-on lowers the failing severity", () => {

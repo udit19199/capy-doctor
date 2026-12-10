@@ -139,6 +139,15 @@ test("secret-looking literals are errors and variables are not", () => {
   assert.deepEqual(command("curl https://user:$PASSWORD@host && echo $GITHUB_TOKEN"), []);
 });
 
+test("review regressions stay fixed", () => {
+  assert.throws(() => check(fixture("does-not-exist")), /does not exist/);
+  assert.deepEqual(rules({ ...base, commands: [{ name: "a", command: "pnpm test" }] }, fixture("odd-package")), ["CD-REPO-004", "CD-REPO-003"]);
+  assert.deepEqual(rules({ ...base, commands: [{ name: "a", command: "node dist/server.js && source .venv/bin/activate && bash package.json/a.sh" }] }), []);
+  assert.deepEqual(rules({ ...base, commands: [{ name: "a", command: "pnpm dlx sk-layout-component-widget-demo-thing" }] }), []);
+  assert.deepEqual(rules({ ...base, scripts: { initialize: "npm i -g vite && pip install uvicorn", refresh: "" } }), []);
+  assert.deepEqual(rules({ ...base, startup: [{ name: "db", command: "docker run -p 5432:5432 postgres", port: 5432 }] }), []);
+});
+
 test("every rule cites a Capy doc", () => {
   for (const url of Object.values(DOCS)) assert.match(url, /^https:\/\/docs\.capy\.ai\//);
 });

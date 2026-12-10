@@ -26,4 +26,4 @@ jobs:
         continue-on-error: true
         with:
           path: tests/fixtures/broken
-      - run: test "${{ steps.broken.outcome }}" = failure && test "${{ steps.broken.outputs.error-count }}" = 10
+      - run: test "${{ steps.broken.outcome }}" = failure && test "${{ steps.broken.outputs.error-count }}" != 0

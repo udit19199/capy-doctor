@@ -53,7 +53,7 @@ export function run(argv: string[]): Run {
   const { values, positionals } = parsed;
   if (values.help) return { code: 0, output: USAGE };
   const failOn = values["fail-on"] as Severity;
-  if (!FORMATS.includes(values.format) || !(failOn in RANK) || positionals.length > 1) return { code: 2, output: USAGE };
+  if (!FORMATS.includes(values.format) || !Object.hasOwn(RANK, failOn) || positionals.length > 1) return { code: 2, output: USAGE };
   const report = check(positionals[0] ?? ".", values["require-setup"]);
   const failed = report.findings.some((f) => RANK[f.severity] >= RANK[failOn]);
   return { code: failed ? 1 : 0, output: render(report, values.format), report };
