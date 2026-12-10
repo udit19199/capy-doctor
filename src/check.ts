@@ -241,7 +241,7 @@ export function validate(text: string, root: string, file = SETUP): Finding[] {
     if (heavy && scripts.initialize.text.includes(heavy[0]) && !/\bif\b|\[\[?\s|\|\|\s*exit\b/.test(scripts.refresh.text)) add("CD-LIFE-002", "info", "scripts.refresh repeats \"" + heavy[0] + "\" from initialize; refresh runs on most boots, so keep it to what a moved checkout needs.", scripts.refresh.node.offset);
   }
 
-  const ignored = new Set(["node_modules", ".venv", "venv", "dist", "build", "out", "target", ...(existsSync(join(root, ".gitignore")) ? readFileSync(join(root, ".gitignore"), "utf8").split("\n").map((l) => l.trim().replace(/^\/|\/$/g, "")) : [])]);
+  const ignored = new Set(["node_modules", ".venv", "venv", "dist", "build", "out", "target", ...(statSync(join(root, ".gitignore"), { throwIfNoEntry: false })?.isFile() ? readFileSync(join(root, ".gitignore"), "utf8").split("\n").map((l) => l.trim().replace(/^\/|\/$/g, "")) : [])]);
   const exists = (rel: string) => {
     const p = resolve(root, rel);
     return !p.startsWith(root + sep) || ignored.has(rel.replace(/^\.\//, "").split("/")[0]) || ignored.has(rel.replace(/^\.\//, "")) || existsSync(p);
@@ -259,13 +259,13 @@ export function validate(text: string, root: string, file = SETUP): Finding[] {
     for (const tokens of segments(c.text)) {
       const [head, arg] = tokens;
       const path = scriptPath(tokens);
-      if (path && !exists(path)) add("CD-REPO-001", "error", "References " + path + ", which does not exist in the repository.", c.offset);
+      if (path && !exists(path)) add("CD-REPO-001", existsSync(dirname(resolve(root, path))) ? "error" : "warning", "References " + path + ", which does not exist in the repository" + (existsSync(dirname(resolve(root, path))) ? "." : " unless a setup step creates it."), c.offset);
       const scoped = tokens.some((t) => SCOPED.has(t));
       const lock = LOCKS[head];
       if (lock && !scoped && locks.length && !locks.includes(head) && isInstall(tokens)) add("CD-REPO-002", "warning", "Runs " + head + " " + (arg ?? "") + " but the repository's lockfile is for " + locks.join(", ") + ".", c.offset);
       const inv = lock && !scoped ? invocation(tokens) : undefined;
       if (!inv) continue;
-      if (pkgScripts && !(inv.script in pkgScripts)) add("CD-REPO-003", "warning", "Runs " + inv.pm + " script \"" + inv.script + "\" but package.json has no such script.", c.offset);
+      if (pkgScripts && !Object.hasOwn(pkgScripts, inv.script)) add("CD-REPO-003", "warning", "Runs " + inv.pm + " script \"" + inv.script + "\" but package.json has no such script.", c.offset);
     }
   }
 
@@ -278,7 +278,7 @@ export function validate(text: string, root: string, file = SETUP): Finding[] {
 
   if (pkgScripts) {
     for (const name of ["test", "lint", "typecheck"]) {
-      if (!(name in pkgScripts)) continue;
+      if (!Object.hasOwn(pkgScripts, name)) continue;
       const covered = entries.some((e) => e.list === "commands" && (e.name === name || new RegExp("\\b" + name + "\\b").test(e.command)));
       if (!covered) add("CD-CMD-001", "info", "package.json has a \"" + name + "\" script but no Capy command runs it.", findNodeAtLocation(tree, ["commands"])?.offset ?? tree.offset);
     }

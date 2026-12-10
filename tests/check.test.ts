@@ -130,6 +130,7 @@ test("repository cross-checks", () => {
   assert.deepEqual(rules({ ...base, scripts: { initialize: "pnpm i", refresh: "" } }, root), ["CD-CMD-001"]);
   assert.deepEqual(rules({ ...base, commands: [{ name: "a", command: "bash /workspace/other/setup.sh && sh $HOME/x.sh && cd web && bash missing.sh" }] }), []);
   assert.deepEqual(rules({ ...base, startup: [{ name: "db", command: "docker compose -f infra/compose.yml up -d --wait" }] }), ["CD-REPO-001"]);
+  assert.deepEqual(repo("pnpm i", { name: "a", command: "node lib/index.js && pnpm toString" }), ["CD-REPO-001", "CD-REPO-003"]);
 });
 
 test("secret-looking literals are errors and variables are not", () => {
