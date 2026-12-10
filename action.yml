@@ -1,0 +1,24 @@
+name: capy-doctor
+description: Validate a repository's committed Capy setup (.capy/setup.json) before it merges. Independent; not affiliated with Capy.
+inputs:
+  path:
+    description: Repository root or path to .capy/setup.json
+    default: .
+  fail-on:
+    description: Lowest severity that fails the step (error, warning, info)
+    default: error
+  require-setup:
+    description: Fail when .capy/setup.json is missing
+    default: "false"
+outputs:
+  setup-found:
+    description: Whether .capy/setup.json was found
+  error-count:
+    description: Number of error findings
+  warning-count:
+    description: Number of warning findings
+  info-count:
+    description: Number of info findings
+runs:
+  using: node24
+  main: dist/action.js

@@ -1,0 +1,21 @@
+{
+  "format_version": 1,
+  "vm_size": "large",
+  "scripts": {
+    "initialize": "npm ci && bash scripts/bootstrap.sh",
+    "refresh": "npx playwright install && npm ci"
+  },
+  "timeouts": { "initialize": 30, "refresh": 4000 },
+  "startup": [
+    { "name": "web", "command": "nohup pnpm dev --port 3001 &", "port": 3000 },
+    { "name": "api", "command": "pnpm install && pnpm start" },
+    { "name": "api", "command": "uvicorn app:main", "port": 8090, "timeout": 0 },
+    { "name": "docs", "command": "pnpm docs", "port": 3000 }
+  ],
+  "commands": [
+    { "name": "test", "command": "pnpm test" },
+    { "name": "deploy", "command": "curl https://admin:hunter2@example.com/deploy" },
+    { "name": "preview", "command": "pnpm preview", "port": 3000 },
+    { "command": "pnpm lint" }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "$schema": "https://api.capy.ai/schemas/setup.v1.json",
+  "format_version": 1,
+  "scripts": {
+    "initialize": "if [ -d /workspace/dotfiles/.git ]; then git -C /workspace/dotfiles pull -q --ff-only || true; else git clone -q https://github.com/udit19199/dotfiles.git /workspace/dotfiles; fi && sh /workspace/dotfiles/dot-agents/bin/vm-link",
+    "refresh": "if [ -d /workspace/dotfiles/.git ]; then git -C /workspace/dotfiles pull -q --ff-only || true; else git clone -q https://github.com/udit19199/dotfiles.git /workspace/dotfiles; fi && sh /workspace/dotfiles/dot-agents/bin/vm-link"
+  }
+}
