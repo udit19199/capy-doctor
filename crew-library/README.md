@@ -26,7 +26,7 @@ Credit is repeated inside each template. Every AGENTS.md opens with the creator'
 python3 -m http.server --directory crew-library 4173
 ```
 
-Open http://localhost:4173. The site is static: `index.html`, `styles.css`, `app.js`, the plain `catalog.js` data script that sets `window.CREW_LIBRARY_CATALOG`, and self-hosted OFL fonts in `fonts/` (licenses and sources in `fonts/README.md`). No build step, no login, no API calls, and nothing installs from it.
+Open http://localhost:4173. The site is static: `index.html`, `styles.css`, `app.js`, the plain `catalog.js` data script that sets `window.CREW_LIBRARY_CATALOG`, and self-hosted OFL fonts in `fonts/` (licenses and sources in `fonts/README.md`). No build step, no login, no API calls, and nothing installs from it. On Vercel it loads Vercel Web Analytics, which counts cookieless page views per hash route.
 
 - **Browse.** Search covers names, descriptions, tags, file paths, and creators; the category menu and the author filter narrow further. Four featured Captains lead the page, the rest follow as a list.
 - **Read.** Each Captain has its own shareable page at `#/captain/<id>` with its overview, every file as a disclosure you can read or copy, and a link to its public source and its creator.

@@ -538,6 +538,13 @@ test('CONTRIBUTING.md carries the same share prompt as the site', () => {
   assert.match(doc, /Review checklist/);
 });
 
+test('each hash route reports its own Web Analytics page view', () => {
+  const { pageviewFor } = require('../app.js');
+  assert.deepEqual(pageviewFor(parseRoute('#/')), { route: '/', path: '/' });
+  assert.deepEqual(pageviewFor(parseRoute('#/captain/a%20b')), { route: '/captain/[id]', path: '/captain/a%20b' });
+  assert.deepEqual(pageviewFor(parseRoute('#/share')), { route: '/share', path: '/share' });
+});
+
 test('the share route opens the share view', () => {
   assert.deepEqual(parseRoute('#/share'), { view: 'share' });
 });

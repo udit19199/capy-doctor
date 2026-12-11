@@ -829,6 +829,11 @@
     return '#/captain/' + encodeURIComponent(id);
   }
 
+  function pageviewFor(route) {
+    var path = route.view === 'index' ? '/' : route.view === 'captain' ? captainHref(route.id).slice(1) : '/' + route.view;
+    return { route: route.view === 'captain' ? '/captain/[id]' : path, path: path };
+  }
+
   function init() {
     var doc = global.document;
     var entries = normalizeEntries(global.CREW_LIBRARY_CATALOG);
@@ -1457,6 +1462,7 @@
       var next = parseRoute(global.location.hash);
       if (prev.view === 'index' && next.view !== 'index') state.indexScroll = global.scrollY || 0;
       state.route = next;
+      global.va('pageview', pageviewFor(next));
       show(next.view);
       if (next.view === 'captain') {
         state.lastCaptain = next.id;
@@ -1656,6 +1662,7 @@
     parseMarkdown: parseMarkdown,
     parseInline: parseInline,
     parseRoute: parseRoute,
+    pageviewFor: pageviewFor,
     avatarSvg: avatarSvg
   };
 
