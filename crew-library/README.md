@@ -123,11 +123,11 @@ The file also exports the array through `module.exports` so it can be checked ou
 
 - `id` and `name` unique; `id` and skill folder names lowercase with hyphens;
 - `description` present and specific; `summary` optional and short;
-- `source.url` a direct `https://x.ai/bot/<id>` page, never a redirect or an aggregator;
+- `source.url` a direct `https://x.ai/bot/<id>` page for an adapted bot, never a redirect or an aggregator; an original Captain with no bot page uses the contributor's public profile instead, the same `https://` URL as `author.url`;
 - `author`, when present, has a name and only `https://` URLs;
 - exactly three files, ordered `AGENTS.md`, `CREW.md`, `skills/<slug>/SKILL.md`;
 - skill frontmatter with `name` equal to its folder and a `description` starting "Use when";
-- every `AGENTS.md` carries the credit line, its own source URL, and the no-endorsement sentence.
+- every adapted entry's `AGENTS.md` carries the credit line, its own source URL, and the no-endorsement sentence; an original Captain is credited through its `source` and `author` fields instead.
 
 Unit check, no dependencies:
 
@@ -137,15 +137,16 @@ const bad=[];
 c.forEach(e=>{
   const skill=e.files.find(f=>f.path.startsWith("skills/"));
   if(e.files.length!==3) bad.push(e.id+": files");
-  if(!/^https:\/\/x\.ai\/bot\//.test(e.source.url)) bad.push(e.id+": source");
+  const adapted=/^https:\/\/x\.ai\/bot\//.test(e.source.url);
+  if(!adapted&&!(e.author&&e.author.url===e.source.url&&/^https:\/\//.test(e.source.url))) bad.push(e.id+": source");
   if(e.author&&(!e.author.name||(e.author.url&&!/^https:\/\//.test(e.author.url)))) bad.push(e.id+": author");
   if(!skill||!new RegExp("^---\\nname: "+skill.path.split("/")[1]+"\\ndescription: Use when").test(skill.content)) bad.push(e.id+": skill frontmatter");
-  if(!e.files[0].content.includes(e.source.url)) bad.push(e.id+": credit");
+  if(adapted&&!e.files[0].content.includes(e.source.url)) bad.push(e.id+": credit");
 });
 console.log(c.length+" entries, "+(bad.length?bad.join("; "):"no problems"));'
 ```
 
-That prints `107 entries, no problems`. The site's own behaviour is covered by `node --test crew-library/test/app.test.js`.
+That prints the entry count followed by `no problems`, for example `107 entries, no problems`. The site's own behaviour is covered by `node --test crew-library/test/app.test.js`.
 
 ## Scope and disclosure
 
